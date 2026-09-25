@@ -63,7 +63,7 @@ const TRIGGER_CODE_VERSION = '2026-08-18-v2';
 // behind. Bump this string any time a real, user-facing Code.gs
 // change ships — and update the matching value in the hosted
 // update-status JSON at the same time, or this check does nothing.
-const CODE_GS_VERSION = '2026-09-16-v12'; // removed Edit Recurring Campaign (getRecurringPayload/updateRecurringBroadcast) and the diagnostic doPost wrapper
+const CODE_GS_VERSION = '2026-09-16-v13'; // Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings — Lapsed/Surrendered/Death still excluded from both
 
 // Shared by every trigger self-heal below. Deletes any existing
 // trigger(s) for the given handler function if the stored version
@@ -1322,6 +1322,9 @@ function getDueTodayRows(){
   const result = [];
   for (let i = 1; i < data.length; i++){
     const row = data[i];
+    if (isLapsedStatus(row[col('Policy Status')])) continue; // keep this preview consistent with what sendDailyReminders() will actually skip
+    if (isPremiumNotDueStatus(row[col('Policy Status')])) continue; // Paid Up / Matured — no premium owed again
+    if (isSinglePayMode(row[col('Premium Mode')])) continue; // no premium is ever due again after the initial payment
     const dueDate = row[col('Due Date')];
     const dueDateStr = (dueDate instanceof Date) ? Utilities.formatDate(dueDate, tz, 'yyyy-MM-dd') : '';
     const isDueToday = dueDateStr === todayStr;
@@ -1678,6 +1681,8 @@ function sendDailyReminders(){
       const sendDues = row[col('Send Dues?')];
       if (sendDues === false || sendDues === 'FALSE' || sendDues === 0 || sendDues === '0') continue;
       if (isLapsedStatus(row[col('Policy Status')])) continue;
+      if (isPremiumNotDueStatus(row[col('Policy Status')])) continue; // Paid Up / Matured — no premium owed again
+      if (isSinglePayMode(row[col('Premium Mode')])) continue; // no premium is ever due again after the initial payment
       const dueDate = row[col('Due Date')];
       if (!(dueDate instanceof Date)) continue;
       const dueDateStr = Utilities.formatDate(dueDate, tz, 'yyyy-MM-dd');
@@ -2114,9 +2119,52 @@ function sendBirthdayEmail(row, col){
    POLICY ANNIVERSARY GREETER
    ============================================================ */
 
+// Excludes a policy from BOTH Premium Due reminders and Anniversary
+// greetings — reserved for statuses meaning the policy is truly
+// closed or the client is unreachable: Lapsed, Surrendered, and Dead/
+// Deceased. Matched as substrings, so "Surrendered - Cash Value",
+// "Death Claim 2025", etc. all still match regardless of exact
+// phrasing. Note 'death' and 'dead' are both listed explicitly on
+// purpose — "death" does NOT contain "dead" as a substring (the 4th
+// letter differs, t vs d), so checking only 'dead' would silently
+// miss a status that literally reads "Death".
+//
+// Paid Up and Matured are deliberately NOT included here — see
+// isPremiumNotDueStatus below. Both mean no premium payment is owed
+// again, but the policy itself is still valid, so the client's policy
+// anniversary is still genuinely worth celebrating; only the "your
+// premium is due" reminder is wrong for them, not every automated
+// email.
 function isLapsedStatus(policyStatus){
   const s = String(policyStatus || '').toLowerCase();
-  return s.includes('lapsed') || s.includes('lapse');
+  return s.includes('lapsed') || s.includes('lapse')
+      || s.includes('surrender')
+      || s.includes('dead') || s.includes('deceased') || s.includes('death');
+}
+
+// Paid Up / Matured: no premium is ever due again, but the policy is
+// still active — checked only for Premium Due reminders (both the
+// dashboard preview and the actual sender), never for Anniversary
+// greetings, unlike isLapsedStatus above which correctly excludes
+// from both.
+function isPremiumNotDueStatus(policyStatus){
+  const s = String(policyStatus || '').toLowerCase();
+  return s.includes('paid up') || s.includes('paid-up') || s.includes('paidup')
+      || s.includes('matured') || s.includes('maturity');
+}
+
+// Single Pay is a Premium Mode value (same column as Monthly/
+// Quarterly/Yearly), not a Policy Status — a Single Pay policy is
+// still fully active, just paid in full upfront, so it's excluded
+// from Premium Due reminders only, never from Anniversary greetings
+// (that policy's anniversary is still worth celebrating). Real
+// reason this matters: advanceDueDate() elsewhere in this file has no
+// case for "Single Pay" — it only advances Monthly/Quarterly/Half-
+// Yearly/Yearly — so a Single Pay row's Due Date never moves forward on its
+// own, but it can still land on "due today" once and trigger a
+// reminder for a payment that was never actually owed again.
+function isSinglePayMode(premiumMode){
+  return String(premiumMode || '').toLowerCase().includes('single pay');
 }
 
 function assertConfiguredForAnniversary(config){
