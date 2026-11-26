@@ -63,7 +63,7 @@ const TRIGGER_CODE_VERSION = '2026-08-18-v2';
 // behind. Bump this string any time a real, user-facing Code.gs
 // change ships â and update the matching value in the hosted
 // update-status JSON at the same time, or this check does nothing.
-const CODE_GS_VERSION = '2026-11-19-v14'; // v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings â Lapsed/Surrendered/Death still excluded from both
+const CODE_GS_VERSION = '2026-11-26-v15'; // v15: company Google accounts (e.g. Sun Life) — open Client Pulse through your own Web App link (bridge); photos kept in the sheet when Drive is off; no CC to yourself. v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings â Lapsed/Surrendered/Death still excluded from both
 
 // Shared by every trigger self-heal below. Deletes any existing
 // trigger(s) for the given handler function if the stored version
@@ -613,7 +613,7 @@ function diagnoseTemplateSize(){
   }
 
   try{
-    const headerBlob = DriveApp.getFileById(config.headerImageFileId).getBlob();
+    const headerBlob = cpGetImageBlob_(config.headerImageFileId);
     result.headerBytes = headerBlob.getBytes().length;
     result.headerMB = (result.headerBytes / (1024 * 1024)).toFixed(2);
     result.headerMimeType = headerBlob.getContentType();
@@ -622,7 +622,7 @@ function diagnoseTemplateSize(){
   }
 
   try{
-    const footerBlob = DriveApp.getFileById(config.footerImageFileId).getBlob();
+    const footerBlob = cpGetImageBlob_(config.footerImageFileId);
     result.footerBytes = footerBlob.getBytes().length;
     result.footerMB = (result.footerBytes / (1024 * 1024)).toFixed(2);
     result.footerMimeType = footerBlob.getContentType();
@@ -684,16 +684,11 @@ function uploadBrandImage(target, base64, mimeType){
   const props = PropertiesService.getScriptProperties();
 
   const oldFileId = props.getProperty(propKey);
-  if (oldFileId){
-    try{ DriveApp.getFileById(oldFileId).setTrashed(true); }catch(e){ /* already gone */ }
-  }
+  const newId = cpSaveImage_(target, base64, mimeType || 'image/png', target + '.png');
+  if (oldFileId && oldFileId !== newId) cpTrashImage_(oldFileId);
 
-  const bytes = Utilities.base64Decode(base64);
-  const blob = Utilities.newBlob(bytes, mimeType || 'image/png', target + '.png');
-  const file = DriveApp.createFile(blob);
-
-  props.setProperty(propKey, file.getId());
-  return file.getId();
+  props.setProperty(propKey, newId);
+  return newId;
 }
 
 function getAdvisorProfile(){
@@ -713,13 +708,9 @@ function uploadProfileImage(base64, mimeType){
   const propKey = 'ADVISOR_PROFILE_IMAGE_FILE_ID';
 
   const oldFileId = props.getProperty(propKey);
-  if (oldFileId){
-    try{ DriveApp.getFileById(oldFileId).setTrashed(true); }catch(e){ }
-  }
-
-  const bytes = Utilities.base64Decode(base64);
-  const blob = Utilities.newBlob(bytes, mimeType || 'image/png', 'profile.png');
-  const file = DriveApp.createFile(blob);
+  const newId = cpSaveImage_('profile', base64, mimeType || 'image/png', 'profile.png');
+  if (oldFileId && oldFileId !== newId) cpTrashImage_(oldFileId);
+  const file = { getId: function(){ return newId; } };
 
   props.setProperty(propKey, file.getId());
   return file.getId();
@@ -729,7 +720,7 @@ function getProfileImagePreviewData(){
   const fileId = getAdvisorProfile().profileImageFileId;
   if (!fileId) return { base64: null };
   try{
-    const blob = DriveApp.getFileById(fileId).getBlob();
+    const blob = cpGetImageBlob_(fileId);
     return { base64: Utilities.base64Encode(blob.getBytes()), mimeType: blob.getContentType() };
   }catch(e){
     return { base64: null };
@@ -1267,6 +1258,9 @@ function runTriggerSelfHealIfDue_(){
 }
 
 function doGet(e){
+  // Bridge (Sun Life / company accounts): opening the Web App link itself,
+  // with no ?action=, shows the Client Pulse app through the bridge page.
+  if (!e || !e.parameter || !e.parameter.action) return cpBridgePage_(e);
   const action = e.parameter.action;
   if (action === 'getAdvisorActiveStatus')    return jsonResponse(getAdvisorActiveStatus());
   if (action === 'getCodeVersion')             return jsonResponse({ version: CODE_GS_VERSION });
@@ -1365,7 +1359,7 @@ function getImagePreviewData(target){
   const fileId = target === 'header' ? config.headerImageFileId : config.footerImageFileId;
   if (!fileId) return { base64: null };
   try{
-    const blob = DriveApp.getFileById(fileId).getBlob();
+    const blob = cpGetImageBlob_(fileId);
     return { base64: Utilities.base64Encode(blob.getBytes()), mimeType: blob.getContentType() };
   }catch(e){
     return { base64: null };
@@ -1602,8 +1596,12 @@ function manualSendAnniversariesNow(){
    ============================================================ */
 function pushDuesRows(rows){
   setupSheet();
+  // Never save a source file's column-title row as a client, and clear
+  // any that an older upload already saved (e.g. "Policy number").
+  rows = (rows || []).filter(r => !cpIsDuesHeaderLike_(r && r.policyNumber, r && r.clientName, r && r.email));
   const sheet = SpreadsheetApp.getActiveSpreadsheet()
   .getSheetByName("Dues Tracker");
+  cpRemoveHeaderLikeRows_(sheet, row => cpIsDuesHeaderLike_(row[HEADERS.indexOf('Policy Number')], row[HEADERS.indexOf('Client Name')], row[HEADERS.indexOf('Email')]));
 
 if (!sheet) {
   throw new Error("Sheet 'Dues Tracker' not found.");
@@ -1672,7 +1670,9 @@ if (!sheet) {
 
 function pushBirthdayRows(rows){
   setupBirthdaySheet();
+  rows = (rows || []).filter(r => !cpIsBirthdayHeaderLike_(r && r.fullName, r && r.email));
   const sheet = getSpreadsheet().getSheetByName(BIRTHDAY_SHEET_NAME);
+  cpRemoveHeaderLikeRows_(sheet, row => cpIsBirthdayHeaderLike_(row[BIRTHDAY_HEADERS.indexOf('Full Name')], row[BIRTHDAY_HEADERS.indexOf('Email')]));
   const data = sheet.getDataRange().getValues();
   const emailCol = BIRTHDAY_HEADERS.indexOf('Email');
   const lastSentCol = BIRTHDAY_HEADERS.indexOf('Last Greeting Sent (Year)');
@@ -1918,7 +1918,7 @@ function sendReminderEmail(row, col, daysAhead){
     inlineImages: getEmailImages(config)
   };
   if (config.contactEmail){
-    options.cc = config.contactEmail;
+    if (!cpIsOwnAddress_(config.contactEmail)) options.cc = config.contactEmail;
     options.replyTo = config.contactEmail;
   }
   sendWithOptionalFromAlias(email, subject, options, config.contactEmail);
@@ -1939,8 +1939,8 @@ function sendWithOptionalFromAlias(to, subject, options, fromAlias){
 
 function getEmailImages(config){
   return {
-    headerImg: DriveApp.getFileById(config.headerImageFileId).getBlob().setName('header.png'),
-    footerImg: DriveApp.getFileById(config.footerImageFileId).getBlob().setName('footer.png')
+    headerImg: cpGetImageBlob_(config.headerImageFileId).setName('header.png'),
+    footerImg: cpGetImageBlob_(config.footerImageFileId).setName('footer.png')
   };
 }
 
@@ -2228,7 +2228,7 @@ function sendBirthdayEmail(row, col){
     inlineImages: getEmailImages(config)
   };
   if (config.contactEmail){
-    options.cc = config.contactEmail;
+    if (!cpIsOwnAddress_(config.contactEmail)) options.cc = config.contactEmail;
     options.replyTo = config.contactEmail;
   }
   sendWithOptionalFromAlias(email, subject, options, config.contactEmail);
@@ -2495,7 +2495,7 @@ function sendAnniversaryEmail(row, col, years){
     inlineImages: getEmailImages(config)
   };
   if (config.contactEmail){
-    options.cc = config.contactEmail;
+    if (!cpIsOwnAddress_(config.contactEmail)) options.cc = config.contactEmail;
     options.replyTo = config.contactEmail;
   }
   sendWithOptionalFromAlias(email, subject, options, config.contactEmail);
@@ -2644,8 +2644,8 @@ function sendBroadcastEmailBatch(rows, subject, htmlBody, attachments, useTempla
 
   let templateMB = 0;
   if (useTemplate){
-    const headerBytes = DriveApp.getFileById(config.headerImageFileId).getBlob().getBytes().length;
-    const footerBytes = DriveApp.getFileById(config.footerImageFileId).getBlob().getBytes().length;
+    const headerBytes = cpGetImageBlob_(config.headerImageFileId).getBytes().length;
+    const footerBytes = cpGetImageBlob_(config.footerImageFileId).getBytes().length;
     templateMB = (headerBytes + footerBytes) / (1024 * 1024);
   }
 
@@ -2726,7 +2726,7 @@ function sendBroadcastEmailBatch(rows, subject, htmlBody, attachments, useTempla
       if (Object.keys(combinedInlineImages).length > 0) options.inlineImages = combinedInlineImages;
       if (blobs.length > 0) options.attachments = blobs;
       if (config.contactEmail){
-        options.cc = config.contactEmail;
+        if (!cpIsOwnAddress_(config.contactEmail)) options.cc = config.contactEmail;
         options.replyTo = config.contactEmail;
       }
       sendWithOptionalFromAlias(r.email, subject, options, config.contactEmail);
@@ -4078,4 +4078,237 @@ function runReminderDiagnosticNow(){
   Logger.log('Auto-Send Status: ' + (autoSend ? 'ON' : 'OFF'));
   Logger.log('Daily Trigger Status: ' + (triggerFound ? 'FOUND' : 'MISSING'));
   Logger.log('Advisor Active: ' + (advisorActive ? 'YES' : 'NO (hard-stopped)'));
+}
+
+/* ============================================================
+   BRIDGE MODE (company Google accounts, e.g. Sun Life)
+   ------------------------------------------------------------
+   Company accounts can't deploy with "Who has access: Anyone", so the
+   Client Pulse website can't call this script directly. Instead the
+   buyer opens THIS script's Web App link (signed in with the company
+   Google account). The page below shows the live Client Pulse app
+   from the JCC website inside it, and passes every request the app
+   makes to doGet / doPost here through google.script.run — no
+   internet round-trip to the script, so the company access rule is
+   satisfied. Nothing else in this file changes: the license check,
+   inactivity rules and triggers all run exactly as before.
+   ============================================================ */
+const CP_BRIDGE_APP_URL = 'https://clientpulse.jccbusinesssolutions.com/';
+const CP_BRIDGE_APP_ORIGIN = 'https://clientpulse.jccbusinesssolutions.com';
+
+function cpBridgePage_(e){
+  let selfUrl = '';
+  try{ selfUrl = ScriptApp.getService().getUrl() || ''; }catch(err){}
+  // This script is created from inside the buyer's sheet (Extensions >
+  // Apps Script), so it can connect that sheet itself — no Save & Connect.
+  try{
+    const props = PropertiesService.getScriptProperties();
+    if (!props.getProperty('SPREADSHEET_ID')){
+      const own = SpreadsheetApp.getActiveSpreadsheet();
+      if (own) props.setProperty('SPREADSHEET_ID', own.getId());
+    }
+  }catch(err){}
+  let appSrc = CP_BRIDGE_APP_URL + '?bridge=1&su=' + encodeURIComponent(selfUrl);
+  // Login hand-off from clientpulse.jccbusinesssolutions.com (so the buyer
+  // doesn't log in twice). Passed through untouched; the app checks it
+  // with the Client Pulse login service before using it.
+  const p = (e && e.parameter) || {};
+  if (/^[^\s@]+@[^\s@]+$/.test(String(p.cpe || '')) && /^[A-Za-z0-9-]{10,64}$/.test(String(p.cpt || ''))){
+    appSrc += '&cpe=' + encodeURIComponent(p.cpe) + '&cpt=' + encodeURIComponent(p.cpt);
+  }
+  const html =
+    '<!doctype html><html><head><base target="_top">' +
+    '<style>html,body{margin:0;height:100%;overflow:hidden;background:#F8F5EE}' +
+    'iframe{border:0;display:block;width:100%;height:100%}</style></head><body>' +
+    '<script>' +
+    'var ORIGIN=' + JSON.stringify(CP_BRIDGE_APP_ORIGIN) + ';' +
+    'var f=document.createElement("iframe");' +
+    'f.src=' + JSON.stringify(appSrc) + ';' +
+    'f.allow="clipboard-read; clipboard-write";' +
+    'window.addEventListener("message",function(ev){' +
+      'if(ev.origin!==ORIGIN||ev.source!==f.contentWindow)return;' +
+      'var m=ev.data||{};' +
+      'if(m.cpBridge==="hello"){f.contentWindow.postMessage({cpBridge:"ready"},ORIGIN);return;}' +
+      'if(m.cpBridge!=="req")return;' +
+      'google.script.run' +
+        '.withSuccessHandler(function(r){f.contentWindow.postMessage({cpBridge:"res",id:m.id,ok:true,res:r},ORIGIN);})' +
+        '.withFailureHandler(function(er){f.contentWindow.postMessage({cpBridge:"res",id:m.id,ok:false,error:String(er&&er.message||er)},ORIGIN);})' +
+        '.cpBridgeCall(String(m.method||"GET"),String(m.query||""),m.body==null?"":String(m.body));' +
+    '});' +
+    'document.body.appendChild(f);' +
+    '</scr' + 'ipt></body></html>';
+  return HtmlService.createHtmlOutput(html)
+    .setTitle('Client Pulse')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
+
+// Called by the bridge page. Rebuilds the same request object Apps
+// Script would give doGet / doPost for a normal web request, runs it,
+// and hands back the text the app would have received.
+function cpBridgeCall(method, query, body){
+  try{
+    let out;
+    if (String(method).toUpperCase() === 'POST'){
+      out = doPost({ parameter: cpBridgeParseQuery_(query).parameter, parameters: cpBridgeParseQuery_(query).parameters,
+                     queryString: query || '', postData: { contents: body || '', type: 'text/plain', length: (body || '').length } });
+    } else {
+      const q = cpBridgeParseQuery_(query);
+      if (!q.parameter.action) return { status: 400, body: JSON.stringify({ error: 'Unknown action' }), mime: 'application/json' };
+      out = doGet({ parameter: q.parameter, parameters: q.parameters, queryString: query || '' });
+    }
+    const text = out && typeof out.getContent === 'function' ? out.getContent() : String(out == null ? '' : out);
+    let mime = 'application/json';
+    try{ if (out && typeof out.getMimeType === 'function' && String(out.getMimeType()).indexOf('JSON') === -1) mime = 'text/plain'; }catch(err){}
+    return { status: 200, body: text, mime: mime };
+  }catch(err){
+    // Also written to Apps Script > Executions, so it can be read there.
+    console.error('cpBridgeCall ' + method + ' failed: ' + (err && err.stack || err));
+    return { status: 500, body: JSON.stringify({ error: 'BRIDGE_ERROR', message: String(err && err.message || err) }), mime: 'application/json' };
+  }
+}
+
+function cpBridgeParseQuery_(query){
+  const parameter = {}, parameters = {};
+  String(query || '').split('&').forEach(function(pair){
+    if (!pair) return;
+    const i = pair.indexOf('=');
+    const k = decodeURIComponent((i === -1 ? pair : pair.slice(0, i)).replace(/\+/g, ' '));
+    const v = i === -1 ? '' : decodeURIComponent(pair.slice(i + 1).replace(/\+/g, ' '));
+    if (!(k in parameter)) parameter[k] = v;
+    (parameters[k] = parameters[k] || []).push(v);
+  });
+  return { parameter: parameter, parameters: parameters };
+}
+
+/* ============================================================
+   PHOTO STORAGE — Drive, or the buyer's own Sheet when Drive is off
+   ------------------------------------------------------------
+   Header, footer and profile photos are normally saved as files in
+   the buyer's Google Drive. Some company accounts (e.g. Sun Life)
+   have Drive switched off for Apps Script ("disabled by your domain
+   administrator"). Then the photo is kept in a hidden tab of the
+   buyer's own Client Pulse sheet instead, and its id is saved as
+   "sheet:<name>". Everything that reads a photo goes through
+   cpGetImageBlob_, so both kinds of id work everywhere.
+   ============================================================ */
+const CP_IMAGE_SHEET = '_CP_IMAGES';
+const CP_IMAGE_CHUNK = 45000; // a cell holds up to 50,000 characters
+const cpImageCache_ = {};
+
+function cpSaveImage_(name, base64, mimeType, fileName){
+  if (PropertiesService.getScriptProperties().getProperty('CP_IMAGES_IN_SHEET') !== '1'){
+    try{
+      const blob = Utilities.newBlob(Utilities.base64Decode(base64), mimeType, fileName);
+      return DriveApp.createFile(blob).getId();
+    }catch(err){
+      const msg = String(err && err.message || err);
+      // Only a company policy block (e.g. Sun Life: "disabled by your domain
+      // administrator") switches this account to sheet storage for good.
+      // Any other Drive error is a normal failure, so personal Gmail
+      // accounts never move off Drive because of a one-off glitch.
+      if (!/domain administrator|disabled by your (domain|organization)|admin(istrator)? has (disabled|turned off)/i.test(msg)) throw err;
+      PropertiesService.getScriptProperties().setProperty('CP_IMAGES_IN_SHEET', '1');
+      console.warn('Drive turned off for this account, storing ' + name + ' photo in the sheet: ' + msg);
+    }
+  }
+  const sh = cpImageSheet_();
+  const chunks = [];
+  for (let i = 0; i < base64.length; i += CP_IMAGE_CHUNK) chunks.push(base64.slice(i, i + CP_IMAGE_CHUNK));
+  const row = [name, mimeType, fileName, chunks.length].concat(chunks);
+  const r = cpImageRow_(sh, name);
+  if (r) sh.getRange(r, 1, 1, sh.getLastColumn() || 1).clearContent();
+  const target = r || sh.getLastRow() + 1;
+  if (sh.getMaxColumns() < row.length) sh.insertColumnsAfter(sh.getMaxColumns(), row.length - sh.getMaxColumns());
+  sh.getRange(target, 1, 1, row.length).setValues([row]);
+  delete cpImageCache_['sheet:' + name];
+  return 'sheet:' + name;
+}
+
+function cpGetImageBlob_(id){
+  id = String(id || '');
+  if (id.indexOf('sheet:') !== 0) return DriveApp.getFileById(id).getBlob();
+  if (cpImageCache_[id]) return cpImageCache_[id].copyBlob();
+  const name = id.slice(6);
+  const sh = cpImageSheet_();
+  const r = cpImageRow_(sh, name);
+  if (!r) throw new Error('Photo "' + name + '" not found — please upload it again.');
+  const head = sh.getRange(r, 1, 1, 4).getValues()[0];
+  const n = Number(head[3]) || 0;
+  const base64 = n ? sh.getRange(r, 5, 1, n).getValues()[0].join('') : '';
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64), String(head[1] || 'image/png'), String(head[2] || name + '.png'));
+  cpImageCache_[id] = blob;
+  return blob.copyBlob();
+}
+
+function cpTrashImage_(id){
+  id = String(id || '');
+  try{
+    if (id.indexOf('sheet:') === 0){
+      const sh = cpImageSheet_(); const r = cpImageRow_(sh, id.slice(6));
+      if (r) sh.deleteRow(r);
+      delete cpImageCache_[id];
+    } else if (id){
+      DriveApp.getFileById(id).setTrashed(true);
+    }
+  }catch(e){ /* already gone, or Drive unavailable */ }
+}
+
+function cpImageSheet_(){
+  const ss = getSpreadsheet();
+  let sh = ss.getSheetByName(CP_IMAGE_SHEET);
+  if (!sh){
+    sh = ss.insertSheet(CP_IMAGE_SHEET);
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function cpImageRow_(sh, name){
+  const last = sh.getLastRow();
+  if (!last) return 0;
+  const names = sh.getRange(1, 1, last, 1).getValues();
+  for (let i = 0; i < names.length; i++) if (String(names[i][0]) === name) return i + 1;
+  return 0;
+}
+
+// True when an address is the Google account this script runs as —
+// used to skip CC-ing the advisor on their own emails (Sun Life
+// accounts send from the same address they'd be CC'd on).
+function cpIsOwnAddress_(addr){
+  try{
+    const me = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+    return !!me && String(addr || '').trim().toLowerCase() === me;
+  }catch(e){ return false; }
+}
+
+/* ============================================================
+   COLUMN-TITLE ROWS FROM SOURCE FILES
+   Some AHO exports carry a second row of column titles ("Policy
+   number", "Policy owner", "Email address"...). Those must never be
+   saved as a client. Uploads filter them out, and any already saved
+   by an older upload are removed on the next upload.
+   ============================================================ */
+function cpIsDuesHeaderLike_(policyNumber, clientName, email){
+  const p = String(policyNumber == null ? '' : policyNumber).trim().toLowerCase();
+  const n = String(clientName == null ? '' : clientName).trim().toLowerCase();
+  const e = String(email == null ? '' : email).trim().toLowerCase();
+  if (/^(policy\s*(number|no\.?|#|id)?|id number)$/.test(p)) return true;
+  return /^e-?mail(\s*address)?$/.test(e) && /^(policy\s*owner|client\s*name|owner|insured(\s*name)?|name)$/.test(n);
+}
+function cpIsBirthdayHeaderLike_(fullName, email){
+  const n = String(fullName == null ? '' : fullName).trim().toLowerCase();
+  const e = String(email == null ? '' : email).trim().toLowerCase();
+  if (/^e-?mail(\s*address)?$/.test(e)) return true;
+  return /^(full\s*name|client\s*name|name|policy\s*owner)$/.test(n) && !/@/.test(e);
+}
+function cpRemoveHeaderLikeRows_(sheet, isHeaderLike){
+  if (!sheet) return 0;
+  const last = sheet.getLastRow();
+  if (last < 2) return 0;
+  const values = sheet.getRange(2, 1, last - 1, Math.max(sheet.getLastColumn(), 1)).getValues();
+  let removed = 0;
+  for (let i = values.length - 1; i >= 0; i--){   // bottom-up so row numbers stay valid
+    if (isHeaderLike(values[i])){ sheet.deleteRow(i + 2); removed++; }
+  }
+  return removed;
 }
