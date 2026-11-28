@@ -63,7 +63,7 @@ const TRIGGER_CODE_VERSION = '2026-08-18-v2';
 // behind. Bump this string any time a real, user-facing Code.gs
 // change ships â and update the matching value in the hosted
 // update-status JSON at the same time, or this check does nothing.
-const CODE_GS_VERSION = '2026-11-26-v15'; // v15: company Google accounts (e.g. Sun Life) — open Client Pulse through your own Web App link (bridge); photos kept in the sheet when Drive is off; no CC to yourself. v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings â Lapsed/Surrendered/Death still excluded from both
+const CODE_GS_VERSION = '2026-11-28-v16'; // v16: optional "Review My Coverage" email button (off unless turned on in Branding). v15: v15: company Google accounts (e.g. Sun Life) — open Client Pulse through your own Web App link (bridge); photos kept in the sheet when Drive is off; no CC to yourself. v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings â Lapsed/Surrendered/Death still excluded from both
 
 // Shared by every trigger self-heal below. Deletes any existing
 // trigger(s) for the given handler function if the stored version
@@ -139,6 +139,10 @@ const CONFIG_DEFAULTS = {
   connectLink: '',
   payLink: '',
   reviewLink: '',
+  // "Review My Coverage" button (client page link). Both stay blank for
+  // everyone who never turns it on, and nothing is added to their emails.
+  coverageEnabled: '',
+  coverageLink: '',
   // Custom greeting message bodies. Empty string means "use the
   // built-in default wording" \u2014 so an advisor who never touches
   // these keeps exactly the original messages, and clearing the field
@@ -1998,6 +2002,7 @@ function buildReminderEmailHtml(clientName, policyNumber, product, amount, dueDa
     + '    <div style="text-align:center;margin:14px 0 6px;">'
     + '      <a href="' + config.connectLink + '" style="display:inline-block;background:#C99A3B;color:#FFFFFF;text-decoration:none;padding:14px 30px;border-radius:8px;font-weight:700;font-size:14px;letter-spacing:.5px;">CONNECT WITH ME</a>'
     + '    </div>'
+    + cpCoverageBlock_(config)
     + '    <p style="margin-top:20px;">Thank you,</p>'
     + '  </div>'
     + '  <img src="cid:footerImg" alt="Footer" style="width:100%;display:block;">'
@@ -2536,6 +2541,7 @@ function buildAnniversaryEmailHtml(clientName, years, config){
     + anniversaryBodyHtml
     + reviewBlock
     + connectBlock
+    + cpCoverageBlock_(config)
     + '    <p style="margin-top:20px;text-align:left;">Warm regards,</p>'
     + '  </div>'
     + '  <img src="cid:footerImg" alt="Footer" style="width:100%;display:block;">'
@@ -3551,6 +3557,19 @@ function toEnglishErrorMessage(rawMessage){
   return msg;
 }
 
+// Optional "REVIEW MY COVERAGE" button for reminder, birthday and
+// anniversary emails. Returns an empty string unless the advisor has
+// switched it on AND saved a secure (https) link, so every account that
+// never uses it gets exactly the same email as before.
+function cpCoverageBlock_(config){
+  if (!config || String(config.coverageEnabled) !== '1') return '';
+  const link = String(config.coverageLink || '').trim();
+  if (!/^https:\/\/[^\s"'<>]+$/i.test(link)) return '';
+  return '    <div style="text-align:center;margin:10px 0 6px;">'
+    + '      <a href="' + link + '" style="display:inline-block;background:#FFFFFF;color:#0C447C;text-decoration:none;padding:12px 28px;border:2px solid #0C447C;border-radius:8px;font-weight:700;font-size:14px;letter-spacing:.5px;">REVIEW MY COVERAGE</a>'
+    + '    </div>';
+}
+
 // Wraps an email HTML fragment into a minimal, correctly-declared
 // HTML document before it goes to GmailApp.sendEmail(). Without an
 // explicit charset here, some mail clients (Outlook in particular)
@@ -3641,6 +3660,7 @@ function buildBirthdayEmailHtml(fullName, config){
     + '    <p style="font-size:18px;font-weight:700;color:#0C447C;margin:0 0 10px;">Happy Birthday, ' + greetingName + '! &#127881;</p>'
     + birthdayBodyHtml
     + connectBlock
+    + cpCoverageBlock_(config)
     + '    <p style="margin-top:20px;text-align:left;">Warm regards,</p>'
     + '  </div>'
     + '  <img src="cid:footerImg" alt="Footer" style="width:100%;display:block;">'
