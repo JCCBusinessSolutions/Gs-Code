@@ -63,7 +63,7 @@ const TRIGGER_CODE_VERSION = '2026-08-18-v2';
 // behind. Bump this string any time a real, user-facing Code.gs
 // change ships â and update the matching value in the hosted
 // update-status JSON at the same time, or this check does nothing.
-const CODE_GS_VERSION = '2026-11-28-v16'; // v16: optional "Review My Coverage" email button (off unless turned on in Branding). v15: v15: company Google accounts (e.g. Sun Life) — open Client Pulse through your own Web App link (bridge); photos kept in the sheet when Drive is off; no CC to yourself. v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings â Lapsed/Surrendered/Death still excluded from both
+const CODE_GS_VERSION = '2026-11-29-v17'; // v17: email alert to you when a scheduled broadcast finishes with failures; broadcast picker also greys out people already queued in a pending scheduled broadcast with the same subject. v16: optional "Review My Coverage" email button (off unless turned on in Branding). v15: v15: company Google accounts (e.g. Sun Life) — open Client Pulse through your own Web App link (bridge); photos kept in the sheet when Drive is off; no CC to yourself. v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings â Lapsed/Surrendered/Death still excluded from both
 
 // Shared by every trigger self-heal below. Deletes any existing
 // trigger(s) for the given handler function if the stored version
@@ -2784,29 +2784,76 @@ function normalizeSubjectForMatch(subject){
 
 function recordBroadcastSentTo(subject, emails){
   if (!emails || emails.length === 0) return;
-  const sheet = getBroadcastLogTab();
-  const now = new Date();
-  const startRow = sheet.getLastRow() + 1;
-  const rows = emails.map(email => [now, subject, email]);
-  sheet.getRange(startRow, 1, rows.length, 3).setValues(rows);
+  // v17: two scheduled broadcasts can fire in the same minute. Without a lock
+  // both read the same "last row" and the second write overwrites the first
+  // one's log lines, so those people would not be greyed out as already sent.
+  const lock = LockService.getScriptLock();
+  let locked = false;
+  try{ lock.waitLock(30000); locked = true; }catch(e){ /* write anyway, as before */ }
+  try{
+    const sheet = getBroadcastLogTab();
+    const now = new Date();
+    const startRow = sheet.getLastRow() + 1;
+    const rows = emails.map(email => [now, subject, email]);
+    sheet.getRange(startRow, 1, rows.length, 3).setValues(rows);
+    SpreadsheetApp.flush();
+  } finally {
+    if (locked){ try{ lock.releaseLock(); }catch(e){} }
+  }
 }
 
 function getSentEmailsForSubject(subject){
   const target = normalizeSubjectForMatch(subject);
-  if (!target) return jsonResponse({ emails: [] });
+  if (!target) return jsonResponse({ emails: [], queued: [] });
 
+  const matched = new Set();
   const sheet = getBroadcastLogTab();
   const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return jsonResponse({ emails: [] });
-
-  const data = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
-  const matched = new Set();
-  for (let i = 0; i < data.length; i++){
-    if (normalizeSubjectForMatch(data[i][1]) === target){
-      matched.add(String(data[i][2]).trim().toLowerCase());
+  if (lastRow >= 2){
+    const data = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
+    for (let i = 0; i < data.length; i++){
+      if (normalizeSubjectForMatch(data[i][1]) === target){
+        matched.add(String(data[i][2]).trim().toLowerCase());
+      }
     }
   }
-  return jsonResponse({ emails: Array.from(matched) });
+  // v17: also report people sitting in a PENDING scheduled broadcast with
+  // this same subject, so a second batch can't pick them again.
+  let queued = [];
+  try{ queued = getQueuedForSubject_(target, matched); }catch(err){ queued = []; }
+  return jsonResponse({ emails: Array.from(matched), queued: queued });
+}
+
+// Recipients still waiting in scheduled broadcasts (status scheduled or
+// sending) whose subject matches. For a broadcast part-way through, only the
+// rows not yet processed are queued. Anyone already in the Broadcast Log is
+// skipped (they show as already sent instead).
+function getQueuedForSubject_(target, alreadySentSet){
+  const sheet = setupScheduleSheet();
+  const data = sheet.getDataRange().getValues();
+  if (data.length < 2) return [];
+  const headers = data[0];
+  const col = n => headers.indexOf(n);
+  const cStatus = col('Status'), cSubject = col('Subject'), cPayload = col('PayloadJSON'),
+        cWhen = col('Scheduled For'), cSent = col('SentCount'), cFail = col('FailedCount');
+  const seen = {};
+  const out = [];
+  for (let i = 1; i < data.length; i++){
+    const status = String(data[i][cStatus] || '').toLowerCase();
+    if (status !== 'scheduled' && status !== 'sending') continue;
+    if (normalizeSubjectForMatch(data[i][cSubject]) !== target) continue;
+    let rows = [];
+    try{ rows = (JSON.parse(data[i][cPayload] || '{}').rows) || []; }catch(e){ continue; }
+    const done = (Number(data[i][cSent]) || 0) + (Number(data[i][cFail]) || 0);
+    const when = data[i][cWhen] instanceof Date ? data[i][cWhen].toISOString() : String(data[i][cWhen] || '');
+    rows.slice(done).forEach(r => {
+      const em = String((r && r.email) || '').trim().toLowerCase();
+      if (!em || seen[em] || (alreadySentSet && alreadySentSet.has(em))) return;
+      seen[em] = true;
+      out.push({ email: em, scheduledFor: when });
+    });
+  }
+  return out;
 }
 
 /* ============================================================
@@ -2949,10 +2996,106 @@ function runScheduledBroadcastTrigger(e){
       const allFailed = newSentCount === 0 && newFailedCount > 0;
       sheet.getRange(rowNum, col('Status') + 1).setValue(allFailed ? 'failed' : 'sent');
       sheet.getRange(rowNum, col('Sent At') + 1).setValue(new Date());
+      if (newFailedCount > 0){
+        // v17: tell the advisor, once, that this broadcast finished with failures.
+        const errNow = String(sheet.getRange(rowNum, col('Error') + 1).getValue() || '');
+        sendBroadcastAlertEmail_({
+          subject: payload.subject || '', scheduledFor: data[rowIndex][col('Scheduled For')],
+          finishedAt: new Date(), sent: newSentCount, failed: newFailedCount, errorText: errNow
+        });
+      }
     }
   }catch(err){
+    const failMsg = toEnglishErrorMessage(err.message || String(err));
     sheet.getRange(rowNum, col('Status') + 1).setValue('failed');
-    sheet.getRange(rowNum, col('Error') + 1).setValue(toEnglishErrorMessage(err.message || String(err)));
+    sheet.getRange(rowNum, col('Error') + 1).setValue(failMsg);
+    try{
+      sendBroadcastAlertEmail_({
+        subject: String(data[rowIndex][col('Subject')] || ''), scheduledFor: data[rowIndex][col('Scheduled For')],
+        finishedAt: new Date(), sent: Number(data[rowIndex][sentCountCol]) || 0,
+        failed: Math.max(1, Number(data[rowIndex][failedCountCol]) || 0), errorText: failMsg, wholeRunFailed: true
+      });
+    }catch(e2){}
+  }
+}
+
+/* ============================================================
+   BROADCAST FAILURE ALERT (v17)
+   ------------------------------------------------------------
+   One email to the advisor's Contact Email when a scheduled broadcast
+   finishes with failures. Never sent for fully successful broadcasts,
+   and a problem sending the alert must never break the broadcast run.
+   ============================================================ */
+function sendBroadcastAlertEmail_(info){
+  try{
+    const config = getBrandConfig();
+    const to = config.contactEmail;
+    if (!to) return;
+    const tz = Session.getScriptTimeZone();
+    const fmt = d => { try{ return Utilities.formatDate(new Date(d), tz, "EEE, MMM d '\u00b7' h:mm a"); }catch(e){ return String(d || ''); } };
+    // Error column looks like "email: reason | email: reason" (plus a plain
+    // message when the whole run failed).
+    const failures = [];
+    const reasonCount = {};
+    String(info.errorText || '').split(' | ').forEach(part => {
+      const m = part.match(/^\s*([^\s:@]+@[^\s:]+)\s*:\s*(.+)$/);
+      if (m){
+        failures.push(m[1]);
+        const r = m[2].replace(/\s*\[diagnostic:.*$/, '').trim();
+        reasonCount[r] = (reasonCount[r] || 0) + 1;
+      }
+    });
+    let reason = 'See the Completed list in Client Pulse';
+    const reasons = Object.keys(reasonCount).sort((a, b) => reasonCount[b] - reasonCount[a]);
+    if (reasons.length) reason = reasons[0] + (reasons.length > 1 ? ' (and ' + (reasons.length - 1) + ' other reason' + (reasons.length > 2 ? 's' : '') + ')' : '');
+    else if (info.wholeRunFailed && info.errorText) reason = String(info.errorText).slice(0, 200);
+    const e = escapeHtmlForEmail;
+    const shown = failures.slice(0, 10);
+    const more = Math.max(0, info.failed - shown.length);
+    const subj = String(info.subject || '(no subject)');
+    const mailSubject = '\u26a0\ufe0f Scheduled broadcast needs attention: ' + info.failed + ' of ' + (info.sent + info.failed) + ' failed';
+
+    const cell = 'padding:11px 0;border-bottom:1px solid #E6EAF1;';
+    const row = (k, v, extra) => '<tr><td style="' + cell + 'color:#6B7691;width:38%;">' + k + '</td><td style="' + cell + 'font-weight:600;' + (extra || '') + '">' + v + '</td></tr>';
+    const nameRows = shown.length
+      ? shown.map(x => '<tr><td style="padding:10px 16px;border-bottom:1px solid #E6EAF1;color:#1F2A44;">' + e(x) + '</td></tr>').join('')
+        + (more > 0 ? '<tr><td style="padding:10px 16px;color:#6B7691;">and ' + more + ' more \u2014 see Client Pulse</td></tr>' : '')
+      : '<tr><td style="padding:10px 16px;color:#6B7691;">See the Completed list in Client Pulse for details.</td></tr>';
+    const step = (n, t) => '<tr><td valign="top" style="padding:0 12px 8px 0;"><span style="display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;background:#D9B25C;color:#0C2D5A;border-radius:50%;font-weight:700;font-size:12px;">' + n + '</span></td><td style="padding-bottom:8px;">' + t + '</td></tr>';
+
+    const html =
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF1F6;padding:28px 12px;"><tr><td align="center">' +
+      '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:14px;overflow:hidden;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1F2A44;">' +
+      '<tr><td style="background:#0C2D5A;padding:26px 32px 22px;"><div style="font-size:11px;letter-spacing:2px;color:#D9B25C;font-weight:700;">CLIENT PULSE &nbsp;&middot;&nbsp; BROADCAST ALERT</div>' +
+      '<div style="font-size:22px;line-height:1.3;color:#FFFFFF;font-weight:700;margin-top:8px;">Your scheduled broadcast needs attention</div></td></tr>' +
+      '<tr><td style="height:4px;background:#D9B25C;font-size:0;line-height:0;">&nbsp;</td></tr>' +
+      '<tr><td style="padding:28px 32px 6px;"><p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Hi,</p>' +
+      '<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">Your scheduled broadcast has finished, but some emails did not go out. Here is the summary.</p>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;"><tr>' +
+      '<td width="50%" style="padding-right:6px;"><div style="background:#EAF7EF;border:1px solid #BFE5CC;border-radius:10px;padding:14px 16px;text-align:center;"><div style="font-size:28px;font-weight:700;color:#1E8E4E;line-height:1;">' + info.sent + '</div><div style="font-size:11px;letter-spacing:1px;color:#2F6B4B;margin-top:6px;font-weight:700;">SENT</div></div></td>' +
+      '<td width="50%" style="padding-left:6px;"><div style="background:#FDEDEC;border:1px solid #F3C2BE;border-radius:10px;padding:14px 16px;text-align:center;"><div style="font-size:28px;font-weight:700;color:#C0392B;line-height:1;">' + info.failed + '</div><div style="font-size:11px;letter-spacing:1px;color:#8E3B33;margin-top:6px;font-weight:700;">FAILED</div></div></td></tr></table>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.5;border-top:1px solid #E6EAF1;">' +
+      row('Subject line', e(subj)) + row('Scheduled for', e(fmt(info.scheduledFor))) + row('Finished at', e(fmt(info.finishedAt))) + row('Reason', e(reason), 'color:#C0392B;') +
+      '</table></td></tr>' +
+      '<tr><td style="padding:22px 32px 6px;"><div style="font-size:12px;letter-spacing:1.5px;color:#0C2D5A;font-weight:700;margin-bottom:10px;">NOT DELIVERED (' + info.failed + ')</div>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F7F8FB;border-radius:10px;font-size:14px;">' + nameRows + '</table></td></tr>' +
+      '<tr><td style="padding:22px 32px 4px;"><div style="font-size:12px;letter-spacing:1.5px;color:#0C2D5A;font-weight:700;margin-bottom:10px;">WHAT TO DO NEXT</div>' +
+      '<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.55;">' +
+      step(1, 'Open Client Pulse, then go to <b>Broadcast &rsaquo; Completed</b>.') +
+      step(2, 'Tap <b>Edit &amp; Resend</b> on this broadcast. Only the ' + info.failed + ' who did not receive it are selected, so nobody gets it twice.') +
+      '</table></td></tr>' +
+      '<tr><td align="center" style="padding:22px 32px 30px;"><a href="https://clientpulse.jccbusinesssolutions.com" style="display:inline-block;background:#0C2D5A;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;letter-spacing:1px;padding:14px 34px;border-radius:8px;border-bottom:3px solid #D9B25C;">OPEN CLIENT PULSE</a></td></tr>' +
+      '<tr><td style="background:#F7F8FB;padding:18px 32px;border-top:1px solid #E6EAF1;font-size:12px;line-height:1.6;color:#7A849C;text-align:center;">You receive this alert only when a scheduled broadcast has failures.<br>Fully successful broadcasts send no alert.</td></tr>' +
+      '</table></td></tr></table>';
+
+    const text = 'Client Pulse broadcast alert\n\n' +
+      'Subject: ' + subj + '\nScheduled for: ' + fmt(info.scheduledFor) + '\nFinished at: ' + fmt(info.finishedAt) + '\n' +
+      'Sent: ' + info.sent + '   Failed: ' + info.failed + '\nReason: ' + reason + '\n\n' +
+      (shown.length ? 'Not delivered:\n' + shown.join('\n') + (more > 0 ? '\nand ' + more + ' more' : '') + '\n\n' : '') +
+      'Next: open Client Pulse > Broadcast > Completed and tap Edit & Resend.';
+    GmailApp.sendEmail(to, mailSubject, text, { htmlBody: html, name: 'Client Pulse' });
+  }catch(err){
+    // never let an alert problem affect the broadcast itself
   }
 }
 
