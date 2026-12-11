@@ -6,14 +6,14 @@
  */
 
 // The Sheet ID is stored in Script Properties so this same script
-// works for any buyer â each one runs setSpreadsheetId() once with
+// works for any buyer \u2014 each one runs setSpreadsheetId() once with
 // their own Sheet ID, and the script remembers it from then on.
 // To set it: open Apps Script editor, run setSpreadsheetId('YOUR_SHEET_ID')
 // or call it from the browser: ?action=setSpreadsheetId&id=YOUR_SHEET_ID
 function getSpreadsheet(){
   // Works in both contexts:
-  // 1. Bound to a sheet (Extensions â Apps Script) â getActiveSpreadsheet() works
-  // 2. Standalone script with Sheet ID set â openById() works
+  // 1. Bound to a sheet (Extensions \u2192 Apps Script) \u2192 getActiveSpreadsheet() works
+  // 2. Standalone script with Sheet ID set \u2192 openById() works
   try{
     const active = SpreadsheetApp.getActiveSpreadsheet();
     if (active) return active;
@@ -36,7 +36,7 @@ const HEADERS = ['Policy Number','Client Name','Email','Product','Premium Mode',
 // ------------------------------------------------------------
 // Bump this string every time you push an update that touches
 // sendDailyReminders, sendDailyAnniversaryGreetings,
-// dailyInactivityCheck, or watchdogEnsureTriggers â anything that
+// dailyInactivityCheck, or watchdogEnsureTriggers \u2014 anything that
 // changes what the automatic triggers actually DO. A time-driven
 // trigger stays permanently bound to whatever deployment version was
 // active the moment it was created; simply deploying a new version
@@ -48,26 +48,26 @@ const HEADERS = ['Policy Number','Client Name','Email','Product','Premium Mode',
 // With it: the self-heal functions below compare this value against
 // what's stored in each buyer's own Script Properties. A mismatch
 // means their triggers were built under older code, so they get
-// automatically deleted and recreated â picking up whatever's
-// current â the next time anything touches the app (or within an
+// automatically deleted and recreated \u2014 picking up whatever's
+// current \u2014 the next time anything touches the app (or within an
 // hour via the watchdog). No manual steps needed for buyers ever
 // again after this point; you only ever touch this one line, here,
 // in the one master copy you distribute.
 // ============================================================
 const TRIGGER_CODE_VERSION = '2026-08-18-v2';
 
-// Deliberately separate from TRIGGER_CODE_VERSION above â that one
+// Deliberately separate from TRIGGER_CODE_VERSION above \u2014 that one
 // only governs trigger self-healing and gets bumped independently of
 // this. CODE_GS_VERSION is what the frontend compares against a
 // hosted "latest version" file to tell a buyer their Code.gs is
 // behind. Bump this string any time a real, user-facing Code.gs
-// change ships â and update the matching value in the hosted
+// change ships \u2014 and update the matching value in the hosted
 // update-status JSON at the same time, or this check does nothing.
-const CODE_GS_VERSION = '2026-11-29-v17'; // v17: email alert to you when a scheduled broadcast finishes with failures; broadcast picker also greys out people already queued in a pending scheduled broadcast with the same subject. v16: optional "Review My Coverage" email button (off unless turned on in Branding). v15: v15: company Google accounts (e.g. Sun Life) — open Client Pulse through your own Web App link (bridge); photos kept in the sheet when Drive is off; no CC to yourself. v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings â Lapsed/Surrendered/Death still excluded from both
+const CODE_GS_VERSION = '2026-11-29-v17'; // v17: email alert to you when a scheduled broadcast finishes with failures; broadcast picker also greys out people already queued in a pending scheduled broadcast with the same subject. v16: optional "Review My Coverage" email button (off unless turned on in Branding). v15: v15: company Google accounts (e.g. Sun Life) \u2014 open Client Pulse through your own Web App link (bridge); photos kept in the sheet when Drive is off; no CC to yourself. v14: license check (sending only runs for registered buyers; run authorizeLicense() once after pasting). v13: Paid Up/Matured now excluded from Premium Due only, not Anniversary greetings \u2014 Lapsed/Surrendered/Death still excluded from both
 
 // Shared by every trigger self-heal below. Deletes any existing
 // trigger(s) for the given handler function if the stored version
-// marker doesn't match TRIGGER_CODE_VERSION (stale â rebuild), or if
+// marker doesn't match TRIGGER_CODE_VERSION (stale \u2014 rebuild), or if
 // no trigger exists at all yet (first-time install). Returns true if
 // a (re)create actually happened, false if the existing trigger was
 // already current and nothing needed to change.
@@ -81,7 +81,7 @@ function _rebuildTriggerIfStale(handlerFunctionName, createFn){
     return false; // already current, nothing to do
   }
 
-  // Either stale (version mismatch) or missing entirely â clear out
+  // Either stale (version mismatch) or missing entirely \u2014 clear out
   // any existing trigger(s) for this handler and build fresh.
   existing.forEach(t => ScriptApp.deleteTrigger(t));
   createFn();
@@ -95,7 +95,7 @@ const BIRTHDAY_HEADERS = ['Full Name','Email','Contact Number','Location','Date 
 // Scheduled broadcasts: each row is one queued send. The full payload
 // (subject, body, recipients, attachments, template flag) is stored as
 // a JSON string in PayloadJSON, since PropertiesService's 9KB-per-value
-// limit is too small once inline images/attachments are included â
+// limit is too small once inline images/attachments are included \u2014
 // Sheet cells comfortably hold much larger text. TriggerId lets a
 // scheduled send be cancelled later by deleting its specific trigger.
 const SCHEDULE_SHEET_NAME = 'Scheduled Broadcasts';
@@ -110,7 +110,7 @@ const DRAFT_HEADERS = ['Draft ID','Subject','PayloadJSON','Created At','Updated 
 
 // Recurring Broadcasts: one row per campaign, checked by a single
 // shared hourly trigger (runRecurringBroadcastsCheck) rather than a
-// trigger per campaign â Apps Script hard-caps every project at 20
+// trigger per campaign \u2014 Apps Script hard-caps every project at 20
 // total triggers, and a recurring send can never self-delete the way
 // a one-time scheduled send does, so giving each campaign its own
 // trigger would permanently burn a slot per campaign. Anchor Date
@@ -120,14 +120,14 @@ const DRAFT_HEADERS = ['Draft ID','Subject','PayloadJSON','Created At','Updated 
 const RECURRING_SHEET_NAME = 'Recurring Broadcasts';
 const RECURRING_HEADERS = ['Recurring ID','Status','Subject','PayloadJSON','Frequency','Anchor Date','Next Send Date','Last Sent Date','HistoryJSON','Created At','Last Error'];
 const RECURRING_HISTORY_CAP = 20; // keep each row's send-history JSON bounded
-// Same budget pattern as SCHEDULED_BROADCAST_MAX_RUNTIME_MS â leaves a
+// Same budget pattern as SCHEDULED_BROADCAST_MAX_RUNTIME_MS \u2014 leaves a
 // safety margin under Apps Script's 6-minute execution cap for a
 // consumer Gmail account (Workspace gets 30 min, but this stays
 // conservative for both) so the hourly run can gracefully stop and let
 // the NEXT hourly tick finish anything left over, rather than risk an
 // abrupt mid-batch timeout that could leave a row in an inconsistent
 // state. A row left unprocessed this way simply stays "due" and gets
-// picked up automatically on the very next run â nothing is dropped,
+// picked up automatically on the very next run \u2014 nothing is dropped,
 // worst case a send lands up to ~1 hour later than its exact slot.
 const RECURRING_CHECK_MAX_RUNTIME_MS = 4.5 * 60 * 1000;
 
@@ -160,7 +160,7 @@ const CONFIG_KEYS = Object.keys(CONFIG_DEFAULTS);
    LAST_UPLOAD_TIMESTAMP. The deadline is calendar-anchored rather
    than a flat rolling count: it's the 1st day of the month AFTER
    the last upload, plus INACTIVITY_GRACE_DAYS. E.g. an upload any
-   time in June anchors to July 1, giving a deadline of ~July 31 â
+   time in June anchors to July 1, giving a deadline of ~July 31 \u2014
    a predictable "you have through the end of next month" cadence
    tied to calendar months, instead of an arbitrary window measured
    from the exact upload timestamp. Once that deadline passes, the
@@ -174,7 +174,7 @@ const CONFIG_KEYS = Object.keys(CONFIG_DEFAULTS);
 const INACTIVITY_GRACE_DAYS = 30;
 
 // Actions allowed to run even while hard-stopped. Uploading is
-// deliberately included â it's the only way to self-reactivate â and
+// deliberately included \u2014 it's the only way to self-reactivate \u2014 and
 // the status/branding reads are included so the app can render a clear
 // "you're locked out, upload to continue" screen instead of a raw error.
 const ACTIONS_EXEMPT_FROM_HARD_STOP = [
@@ -188,7 +188,7 @@ const ACTIONS_EXEMPT_FROM_HARD_STOP = [
    Google account that runs this script is checked against the
    BUYERS list (via the Client Pulse access script). The answer
    is cached in Script Properties, so day-to-day requests only do
-   a local read — the one outside call happens in the hourly
+   a local read \u2014 the one outside call happens in the hourly
    watchdog, at most once a day. If the access script can't be
    reached, the last "yes" stays valid for LICENSE_GRACE_DAYS;
    an explicit "no" takes effect immediately.
@@ -230,13 +230,13 @@ function refreshLicense_(){
   }catch(err){
     const msg = String(err && err.message || err);
     // A missing one-time permission looks like "You do not have permission to
-    // call UrlFetchApp.fetch ..." — flag it so the app can say what to do.
+    // call UrlFetchApp.fetch ..." \u2014 flag it so the app can say what to do.
     props.setProperty('LICENSE_LAST_ERROR', (/permission|authoriz|scope/i.test(msg) ? 'NEEDS_AUTHORIZATION: ' : '') + msg.slice(0, 160));
     return null;
   }
 }
 
-// Fast check used everywhere. Reads cached values only — except the
+// Fast check used everywhere. Reads cached values only \u2014 except the
 // very first call on a fresh install, which verifies once inline.
 function isLicensed_(){
   const props = PropertiesService.getScriptProperties();
@@ -301,7 +301,7 @@ function recordUploadActivity(){
 }
 
 // Separate from LAST_UPLOAD_TIMESTAMP above (which drives the 30-day
-// inactivity hard-stop and must stay untouched) â these track each
+// inactivity hard-stop and must stay untouched) \u2014 these track each
 // list's own upload time individually, purely so the app can show the
 // advisor "last updated" dates for their Dues Tracker and Birthday
 // Tracker independently, e.g. if they update one list far more
@@ -329,7 +329,7 @@ function getLastUploadDates(){
 }
 
 // 1st day of the month following the given timestamp, plus the grace
-// window â e.g. an upload on June 25 anchors to July 1, deadline
+// window \u2014 e.g. an upload on June 25 anchors to July 1, deadline
 // July 31. Computed in UTC purely for clean month-boundary math; a
 // few hours of timezone drift doesn't matter for a 30-day business
 // rule like this one.
@@ -371,13 +371,13 @@ function isAdvisorActive(){
 }
 
 /* ============================================================
-   AUTO-CLEAR CLIENT DATA â 30 DAYS FROM THE 1ST OF THE MONTH
+   AUTO-CLEAR CLIENT DATA \u2014 30 DAYS FROM THE 1ST OF THE MONTH
    ------------------------------------------------------------
-   Runs once a day (installed alongside the other daily triggers â
+   Runs once a day (installed alongside the other daily triggers \u2014
    see createInactivityPurgeTrigger). Once the calendar-anchored
    deadline computed in getAdvisorActiveStatus() has passed, every
    stored client record (Dues Tracker, Birthday Tracker, Scheduled
-   Broadcasts, Broadcast Drafts) is wiped â but a CSV snapshot is
+   Broadcasts, Broadcast Drafts) is wiped \u2014 but a CSV snapshot is
    saved to Drive first, and the advisor is emailed a notice, so
    this is never a silent, unrecoverable surprise. Guarded so it
    only fires once per inactivity stretch: a fresh upload resets
@@ -386,7 +386,7 @@ function isAdvisorActive(){
    ============================================================ */
 function purgeInactiveClientData(){
   const status = getAdvisorActiveStatus();
-  if (status.active) return; // deadline hasn't passed yet â not due
+  if (status.active) return; // deadline hasn't passed yet \u2014 not due
 
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('LAST_PURGE_BASELINE') === status.lastUploadTimestamp){
@@ -399,7 +399,7 @@ function purgeInactiveClientData(){
   try{
     summary.backupFileUrl = backupClientDataToDrive(ss);
   }catch(e){
-    // Backup failing should never block the purge itself â being past
+    // Backup failing should never block the purge itself \u2014 being past
     // the inactivity deadline means data minimization takes priority.
   }
 
@@ -421,13 +421,13 @@ function clearSheetDataRows(ss, sheetName, numCols){
   const sheet = ss.getSheetByName(sheetName);
   if (!sheet) return 0;
   const lastRow = sheet.getLastRow();
-  if (lastRow <= 1) return 0; // header only (or empty) â nothing to clear
+  if (lastRow <= 1) return 0; // header only (or empty) \u2014 nothing to clear
   const clearedCount = lastRow - 1;
   sheet.getRange(2, 1, clearedCount, numCols).clearContent();
   return clearedCount;
 }
 
-// Scheduled Broadcasts rows can carry a live one-time trigger â delete
+// Scheduled Broadcasts rows can carry a live one-time trigger \u2014 delete
 // those before clearing the row so nothing fires against data that's
 // about to disappear.
 function clearScheduledBroadcastsAndTriggers(ss){
@@ -486,7 +486,7 @@ function sheetToCsv(sheet){
 }
 
 // contactEmail (not getActiveUser/getEffectiveUser) is used deliberately
-// here â this runs from a time-driven trigger, and some Workspace
+// here \u2014 this runs from a time-driven trigger, and some Workspace
 // policies (e.g. Sun Life's) block the scope those need. contactEmail
 // sidesteps that entirely, same as the rest of this file.
 function notifyAdvisorOfPurge(summary){
@@ -505,7 +505,7 @@ function notifyAdvisorOfPurge(summary){
       'Upload a new client list anytime to reactivate the app and start fresh.';
     GmailApp.sendEmail(recipient, 'Client Pulse: client data auto-cleared (inactive too long)', body);
   }catch(e){
-    // A failed notification should never surface as a broken purge â
+    // A failed notification should never surface as a broken purge \u2014
     // the data clearing above has already completed successfully.
   }
 }
@@ -516,7 +516,7 @@ function notifyAdvisorOfPurge(summary){
    Runs daily alongside the purge check (see dailyInactivityCheck).
    Once the advisor is within REMINDER_DAYS_BEFORE_LOCK days of the
    hard-stop/purge deadline, sends one heads-up email so they get a
-   chance to re-upload before everything gets wiped â not just find
+   chance to re-upload before everything gets wiped \u2014 not just find
    out after the fact. Fires once per inactivity cycle, same
    once-only guard pattern as the purge itself; a fresh upload
    automatically re-arms it for the next cycle.
@@ -526,7 +526,7 @@ const REMINDER_DAYS_BEFORE_LOCK = 5;
 // Styled to match the app's other branded emails (navy/gold, rounded
 // card), but the header/footer photos are OPTIONAL here, unlike every
 // other email in this file. This reminder's entire purpose is to warn
-// an advisor before their data gets wiped â an advisor who hasn't
+// an advisor before their data gets wiped \u2014 an advisor who hasn't
 // finished Branding Studio yet still deserves that warning, so this
 // degrades gracefully to a plain styled card (no photos) rather than
 // silently failing to send the way assertConfigured() would force it to.
@@ -542,7 +542,7 @@ function buildInactivityReminderEmailHtml(days, config){
     + '  <div style="padding:24px;background:#FDF8F0;color:#1C2A38;">'
     + '    <p style="font-size:16px;font-weight:700;color:#0C447C;margin:0 0 14px;">Action needed: ' + daysLabel + ' left</p>'
     + '    <p>You have <strong>' + daysLabel + ' remaining</strong> to upload your latest Premium Due list and Client Birthday list.</p>'
-    + '    <p>If no new list is uploaded before then, Client Pulse will automatically clear your stored client data and pause all automatic reminders until you upload again. A backup is always saved first, so nothing is lost permanently â but reminders and greetings will stop going out to your clients in the meantime.</p>'
+    + '    <p>If no new list is uploaded before then, Client Pulse will automatically clear your stored client data and pause all automatic reminders until you upload again. A backup is always saved first, so nothing is lost permanently \u2014 but reminders and greetings will stop going out to your clients in the meantime.</p>'
     + '    <p style="margin-top:20px;">Simply upload your latest Dues or Birthday list anytime before the deadline to keep everything running without interruption.</p>'
     + '  </div>'
     + footerBlock
@@ -551,7 +551,7 @@ function buildInactivityReminderEmailHtml(days, config){
 
 function sendInactivityReminderIfNeeded(){
   const status = getAdvisorActiveStatus();
-  if (!status.active) return; // already past the deadline â the purge handles this case
+  if (!status.active) return; // already past the deadline \u2014 the purge handles this case
   if (status.daysUntilLock > REMINDER_DAYS_BEFORE_LOCK) return; // not close enough yet
 
   const props = PropertiesService.getScriptProperties();
@@ -579,7 +579,7 @@ function sendInactivityReminderIfNeeded(){
   props.setProperty('LAST_REMINDER_BASELINE', status.lastUploadTimestamp);
 }
 
-// Installed on the daily 3AM trigger â sends the 5-day advance
+// Installed on the daily 3AM trigger \u2014 sends the 5-day advance
 // reminder first, then runs the purge check. Order matters only in
 // that both should run every day; the reminder's own "already past
 // deadline" guard means it naturally stops firing once the purge has
@@ -598,7 +598,7 @@ function getBrandConfig(){
   return config;
 }
 
-// DIAGNOSTIC ONLY â checks the real, current size of the saved header
+// DIAGNOSTIC ONLY \u2014 checks the real, current size of the saved header
 // and footer images in Drive, plus what the broadcast template size
 // guard would calculate. Run this directly from the Apps Script editor
 // (select this function in the dropdown, click Run) to see the actual
@@ -608,11 +608,11 @@ function diagnoseTemplateSize(){
   const result = { headerImageFileId: config.headerImageFileId, footerImageFileId: config.footerImageFileId };
 
   if (!config.headerImageFileId){
-    result.error = 'No headerImageFileId saved in config â header photo was never uploaded, or config is empty.';
+    result.error = 'No headerImageFileId saved in config \u2014 header photo was never uploaded, or config is empty.';
     return result;
   }
   if (!config.footerImageFileId){
-    result.error = 'No footerImageFileId saved in config â footer photo was never uploaded, or config is empty.';
+    result.error = 'No footerImageFileId saved in config \u2014 footer photo was never uploaded, or config is empty.';
     return result;
   }
 
@@ -653,7 +653,7 @@ function saveBrandConfig(partialConfig){
 }
 
 // Only the truly essential fields are required to send emails.
-// contactEmail is optional â used as cc/replyTo if present, skipped if blank.
+// contactEmail is optional \u2014 used as cc/replyTo if present, skipped if blank.
 function assertConfigured(config){
   const required = ['senderName','headerImageFileId','footerImageFileId'];
   const missing = required.filter(key => !config[key]);
@@ -733,7 +733,7 @@ function getProfileImagePreviewData(){
 
 function setupSheet(){
   createInactivityPurgeTrigger(); // self-installs once; cheap no-op after that
-  ensureAnniversaryDailyTriggerExists(); // same reasoning â advisors from before this feature existed need this too
+  ensureAnniversaryDailyTriggerExists(); // same reasoning \u2014 advisors from before this feature existed need this too
   ensureDailyReminderTriggerExists(); // same fix, now for dues (due-today + advance reminders)
   const ss = getSpreadsheet();
   let sheet = ss.getSheetByName(SHEET_NAME);
@@ -759,7 +759,7 @@ function setupSheet(){
     if (!refreshedHeaders.includes('Send Dues?')){
       // Uses this sheet's own current column count (not HEADERS.length,
       // which no longer reflects "Send Dues?" being the last column now
-      // that Lapse Date was added after it) â appending after whatever
+      // that Lapse Date was added after it) \u2014 appending after whatever
       // this specific sheet currently has is always correct regardless
       // of how HEADERS itself has grown since.
       const lastCol = sheet.getLastColumn() + 1;
@@ -796,7 +796,7 @@ function setupSheet(){
     if (!headersAfterSendAnniversary.includes('Advance Reminder Sent')){
       const lastCol = sheet.getLastColumn() + 1;
       sheet.getRange(1, lastCol).setValue('Advance Reminder Sent');
-      // Left blank for existing rows â blank means "never sent", same
+      // Left blank for existing rows \u2014 blank means "never sent", same
       // convention as Last Reminder Sent. Tracks the advance touchpoint
       // completely separately from the due-today touchpoint, so neither
       // can ever affect the other's "already sent today" check.
@@ -837,7 +837,7 @@ function setupScheduleSheet(){
     sheet.appendRow(SCHEDULE_HEADERS);
     sheet.setFrozenRows(1);
   } else {
-    // Existing sheets created before SentCount/FailedCount existed â
+    // Existing sheets created before SentCount/FailedCount existed \u2014
     // append any missing columns at the end rather than inserting them
     // mid-row, so nothing already in the sheet shifts position.
     const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
@@ -930,13 +930,13 @@ function createDailyTrigger(hour){
 }
 
 // Cheap, idempotent self-install for advisors whose dues trigger never
-// got created â createDailyTrigger() was previously only ever called
+// got created \u2014 createDailyTrigger() was previously only ever called
 // from setSendHour(), meaning any advisor who never explicitly touched
 // the Send Hour dropdown had NO daily trigger at all, and
-// sendDailyReminders() simply never ran â including both the due-today
+// sendDailyReminders() simply never ran \u2014 including both the due-today
 // AND advance-reminder emails, since both fire from that same function.
 // This only ensures the TRIGGER exists (same idempotent pattern as
-// ensureAnniversaryDailyTriggerExists) â it does NOT enable auto-send
+// ensureAnniversaryDailyTriggerExists) \u2014 it does NOT enable auto-send
 // for anyone who hasn't already turned it on; getAutoSendStatus().enabled
 // still gates whether anything actually sends.
 //
@@ -944,11 +944,11 @@ function createDailyTrigger(hour){
 // doPost), and a single app page load fires several requests nearly
 // simultaneously. Without a lock, multiple concurrent calls could each
 // see "not installed yet" before any of them finished creating one,
-// and each go on to create their own â which is exactly what produced
+// and each go on to create their own \u2014 which is exactly what produced
 // a pile of duplicate triggers in practice. The lock fully serializes
 // the check-then-create sequence so only one can ever win.
 //
-// Also now version-aware via _rebuildTriggerIfStale â createDailyTrigger()
+// Also now version-aware via _rebuildTriggerIfStale \u2014 createDailyTrigger()
 // is passed in as the builder, so a version mismatch (or a missing
 // trigger) both result in a correct, fresh trigger bound to whatever
 // is currently deployed, with no manual cleanup ever needed again.
@@ -957,7 +957,7 @@ function ensureDailyReminderTriggerExists(){
   try{
     lock.waitLock(3000);
   }catch(e){
-    return; // couldn't get the lock in time â safe to skip this cycle, the next request (or the hourly watchdog) will try again
+    return; // couldn't get the lock in time \u2014 safe to skip this cycle, the next request (or the hourly watchdog) will try again
   }
   try{
     _rebuildTriggerIfStale('sendDailyReminders', createDailyTrigger);
@@ -981,7 +981,7 @@ function createBirthdayDailyTrigger(hour){
 // This was the real gap: createBirthdayDailyTrigger() above was
 // previously only ever called from setSendHour(), meaning an advisor
 // who never touched that dropdown had no self-heal at all for their
-// birthday trigger â unlike sendDailyReminders and
+// birthday trigger \u2014 unlike sendDailyReminders and
 // sendDailyAnniversaryGreetings, which both got this exact protection
 // already. If the birthday trigger ever silently disappeared (the
 // same unexplained pattern chased all week for dues), nothing would
@@ -1001,16 +1001,16 @@ function ensureBirthdayDailyTriggerExists(){
   }
 }
 
-// Runs independently of the advisor's chosen send hour â fixed at 3AM
+// Runs independently of the advisor's chosen send hour \u2014 fixed at 3AM
 // so it never competes with, or gets skipped alongside, the reminder/
 // birthday sends if the advisor later disables those. Checks for an
 // existing trigger first rather than delete-then-recreate every time,
-// since this is also called from setupSheet() on every upload â that
+// since this is also called from setupSheet() on every upload \u2014 that
 // keeps it cheap and lets it self-install for advisors who were
 // already using the app before this feature existed, without needing
 // them to touch Send Hour settings.
 // Same lock protection as ensureDailyReminderTriggerExists and the
-// other self-heal functions â this one runs from setupSheet() (called
+// other self-heal functions \u2014 this one runs from setupSheet() (called
 // during uploads) and was missed in the first pass, which is exactly
 // why dailyInactivityCheck showed up duplicated when the others didn't.
 // Also now version-aware via _rebuildTriggerIfStale, same as the others.
@@ -1047,7 +1047,7 @@ function createInactivityPurgeTrigger(){
    ensureAnniversaryDailyTriggerExists) only ever runs when someone
    actually interacts with the app. Real evidence (Aug 16) showed a
    trigger genuinely missing at its scheduled morning fire time, then
-   getting self-healed later that same day once the app was opened â
+   getting self-healed later that same day once the app was opened \u2014
    correctly fixed for the NEXT day, but too late to catch that day's
    window. This hourly watchdog is a second, independent layer that
    doesn't depend on anyone opening anything: even on a day nobody
@@ -1063,7 +1063,7 @@ function watchdogEnsureTriggers(){
 }
 
 // Self-installs once, same idempotent pattern as every other trigger
-// installer in this file â safe to call repeatedly, cheap no-op once
+// installer in this file \u2014 safe to call repeatedly, cheap no-op once
 // the watchdog itself already exists and is current. Same lock
 // protection and version-awareness as the others.
 function ensureWatchdogTriggerExists(){
@@ -1086,7 +1086,7 @@ function ensureWatchdogTriggerExists(){
 }
 
 // The ONE new standing trigger the Recurring Broadcast feature ever
-// needs â hourly, checking "is any recurring campaign due this hour?"
+// needs \u2014 hourly, checking "is any recurring campaign due this hour?"
 // against the Recurring Broadcasts sheet. Whether an advisor has 1
 // recurring campaign or 20, this stays a single trigger, so standing
 // trigger count goes from 5 \u2192 6 permanently and never grows with
@@ -1276,7 +1276,7 @@ function doGet(e){
   }
   // Self-heals the dues + anniversary triggers, throttled to run at
   // most once every 10 minutes rather than on literally every request
-  // (see runTriggerSelfHealIfDue_ above for why that's safe) â this has
+  // (see runTriggerSelfHealIfDue_ above for why that's safe) \u2014 this has
   // been the recurring root cause behind several days of "advance
   // reminders didn't fire" investigations in the past, none of which
   // ever found a logic bug, because the trigger simply wasn't there
@@ -1292,7 +1292,7 @@ function doGet(e){
   if (action === 'getDueToday')               return jsonResponse({ rows: getDueTodayRows() });
   if (action === 'getConfig')                 return jsonResponse({ config: getBrandConfig() });
   if (action === 'getImagePreview')           return jsonResponse(getImagePreviewData(e.parameter.target));
-  // GET-based push handlers â POST from custom domains is blocked by
+  // GET-based push handlers \u2014 POST from custom domains is blocked by
   // Google's CORS redirect flow. Sending data as base64-encoded JSON
   // in a GET parameter bypasses this entirely since GET requests are
   // never redirected by Apps Script's authorization layer.
@@ -1371,7 +1371,7 @@ function getImagePreviewData(target){
 }
 
 // Google Sheets often silently auto-converts a date-like string (e.g.
-// "2026-07-13") into a real Date value once it's written to a cell â
+// "2026-07-13") into a real Date value once it's written to a cell \u2014
 // even though the cell still visibly displays "the date is there".
 // Comparing that against a plain string with === then fails, since
 // String(dateObject) produces something like "Mon Jul 13 2026
@@ -1380,7 +1380,7 @@ function getImagePreviewData(target){
 // "was this already sent today" comparisons work regardless of which
 // form Sheets actually stored.
 // Extracts a Date's calendar year/month/day using the Sheet's actual
-// configured timezone, via Utilities.formatDate() â never raw
+// configured timezone, via Utilities.formatDate() \u2014 never raw
 // .getMonth()/.getDate()/.getFullYear(), which always read UTC
 // regardless of tz. For a positive UTC offset like Manila (UTC+8),
 // those raw methods disagree with the real local calendar date for
@@ -1422,8 +1422,8 @@ function getDueTodayRows(){
   const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   const todayFormatted = Utilities.formatDate(new Date(), tz, 'MMMM d, yyyy');
 
-  // Combines BOTH reminder touchpoints into one list â due today, AND
-  // the single advance-notice day (today + Advance Days) â matching
+  // Combines BOTH reminder touchpoints into one list \u2014 due today, AND
+  // the single advance-notice day (today + Advance Days) \u2014 matching
   // exactly what sendDailyReminders() itself checks. Previously this
   // only ever showed the due-today half, so the dashboard never
   // reflected the advance reminders that were actually about to go out.
@@ -1439,7 +1439,7 @@ function getDueTodayRows(){
   for (let i = 1; i < data.length; i++){
     const row = data[i];
     if (isLapsedStatus(row[col('Policy Status')])) continue; // keep this preview consistent with what sendDailyReminders() will actually skip
-    if (isPremiumNotDueStatus(row[col('Policy Status')])) continue; // Paid Up / Matured â no premium owed again
+    if (isPremiumNotDueStatus(row[col('Policy Status')])) continue; // Paid Up / Matured \u2014 no premium owed again
     if (isSinglePayMode(row[col('Premium Mode')])) continue; // no premium is ever due again after the initial payment
     const dueDate = row[col('Due Date')];
     const dueDateStr = (dueDate instanceof Date) ? Utilities.formatDate(dueDate, tz, 'yyyy-MM-dd') : '';
@@ -1447,11 +1447,11 @@ function getDueTodayRows(){
     const isAdvanceDay = dueDateStr === advanceTargetStr;
 
     // Bug fix: this used to check ONLY "Last Reminder Sent" regardless of
-    // which touchpoint applied â but sendDailyReminders() now writes
+    // which touchpoint applied \u2014 but sendDailyReminders() now writes
     // advance sends to a completely separate "Advance Reminder Sent"
     // column. Checking the wrong column here meant an advance-day row
     // could show a stale/misleading "sent" badge from leftover due-today
-    // data, or fail to show a real advance send that actually happened â
+    // data, or fail to show a real advance send that actually happened \u2014
     // this now checks whichever column actually matches the touchpoint.
     const advanceReminderColIdx = col('Advance Reminder Sent');
     const relevantSentStr = isAdvanceDay && advanceReminderColIdx !== -1
@@ -1470,7 +1470,7 @@ function getDueTodayRows(){
       dueDateFormatted = advanceTargetFormatted;
     } else {
       // Neither touchpoint matches anymore (e.g. already sent today and
-      // the due date has since advanced) â kept in the list so a just-sent
+      // the due date has since advanced) \u2014 kept in the list so a just-sent
       // reminder doesn't vanish mid-session, shown against today's date.
       daysAhead = 0;
       dueDateFormatted = todayFormatted;
@@ -1556,16 +1556,16 @@ function jsonResponse(obj){
 }
 
 // ============================================================
-// MANUAL "SEND AGAIN" â fail-safe manual trigger
+// MANUAL "SEND AGAIN" \u2014 fail-safe manual trigger
 // ------------------------------------------------------------
-// Schedules a one-time trigger instead of running the send inline â
+// Schedules a one-time trigger instead of running the send inline \u2014
 // that gives it the same 6-minute execution budget the real daily
 // trigger gets, instead of being squeezed into the Web App's much
 // tighter 30-second response window. Nothing here duplicates the
-// "already sent" check â sendDailyReminders/sendDailyBirthdayGreetings/
+// "already sent" check \u2014 sendDailyReminders/sendDailyBirthdayGreetings/
 // sendDailyAnniversaryGreetings already skip any row whose tracking
-// column shows today's date (or this year), so clicking twice â or
-// clicking after some rows already sent automatically today â can
+// column shows today's date (or this year), so clicking twice \u2014 or
+// clicking after some rows already sent automatically today \u2014 can
 // never double-send to the same client.
 // ============================================================
 function manualSendDuesNow(){
@@ -1588,11 +1588,11 @@ function manualSendAnniversariesNow(){
    existing row + new rows) on every single batch call, via
    data.concat(newRows) + one big setValues() over the whole
    table. That write cost scaled with TOTAL sheet size, so as
-   the client list grew, every batch got slower â even though
+   the client list grew, every batch got slower \u2014 even though
    each batch only actually changes a small number of rows.
    Now: existing data is still read once (needed to detect
    duplicates and preserve Last Reminder Sent / Send Dues?),
-   but only the rows that actually changed get written â
+   but only the rows that actually changed get written \u2014
    matched rows are updated in place one small range at a time,
    and brand-new rows are appended in a single bulk write right
    after the last existing row. Write cost now scales with
@@ -1620,7 +1620,7 @@ if (!sheet) {
     existingRowByPolicy[String(data[i][policyCol])] = i;
   }
   // Use the sheet's actual current column count (its header row), same
-  // fallback the original full-rewrite logic relied on â keeps this
+  // fallback the original full-rewrite logic relied on \u2014 keeps this
   // working the same way on older sheets with fewer columns than
   // HEADERS, since setupSheet() above has already backfilled any
   // missing ones by this point.
@@ -1628,7 +1628,7 @@ if (!sheet) {
 
   let added = 0, updated = 0;
   const newRows = [];
-  const updatedRowWrites = []; // { rowNumber, values } â only rows that actually changed
+  const updatedRowWrites = []; // { rowNumber, values } \u2014 only rows that actually changed
 
   rows.forEach(r => {
     const dueDateValue = r.dueDate ? new Date(r.dueDate) : '';
@@ -1656,7 +1656,7 @@ if (!sheet) {
   });
 
   // Matched rows are scattered across the sheet, so each still needs
-  // its own range write â but each one is now 1 row x numCols cells,
+  // its own range write \u2014 but each one is now 1 row x numCols cells,
   // not the whole table.
   updatedRowWrites.forEach(w => {
     sheet.getRange(w.rowNumber, 1, 1, numCols).setValues([w.values]);
@@ -1795,7 +1795,7 @@ function sendDailyReminders(){
     advanceTargetDate.setDate(advanceTargetDate.getDate() + advanceDays);
     const advanceTargetStr = Utilities.formatDate(advanceTargetDate, tz, 'yyyy-MM-dd');
 
-    const startMsg = 'START â today=' + todayStr + ' advanceDays=' + advanceDays + ' advanceTarget=' + advanceTargetStr + ' totalRows=' + (data.length - 1);
+    const startMsg = 'START \u2014 today=' + todayStr + ' advanceDays=' + advanceDays + ' advanceTarget=' + advanceTargetStr + ' totalRows=' + (data.length - 1);
     Logger.log('[sendDailyReminders] ' + startMsg);
     runLog.push(startMsg);
     saveReminderRunLog(runLog);
@@ -1805,7 +1805,7 @@ function sendDailyReminders(){
       const sendDues = row[col('Send Dues?')];
       if (sendDues === false || sendDues === 'FALSE' || sendDues === 0 || sendDues === '0') continue;
       if (isLapsedStatus(row[col('Policy Status')])) continue;
-      if (isPremiumNotDueStatus(row[col('Policy Status')])) continue; // Paid Up / Matured â no premium owed again
+      if (isPremiumNotDueStatus(row[col('Policy Status')])) continue; // Paid Up / Matured \u2014 no premium owed again
       if (isSinglePayMode(row[col('Premium Mode')])) continue; // no premium is ever due again after the initial payment
       const dueDate = row[col('Due Date')];
       if (!(dueDate instanceof Date)) continue;
@@ -1824,7 +1824,7 @@ function sendDailyReminders(){
       const lastSentStr = normalizeDateCellToYmd(row[trackingCol], tz);
       if (lastSentStr === todayStr){
         skippedAlreadySent++;
-        const msg = 'SKIP (already sent today, ' + trackingColName + ') â policy=' + policyNumber + ' daysAhead=' + daysAhead + ' lastSent=' + lastSentStr;
+        const msg = 'SKIP (already sent today, ' + trackingColName + ') \u2014 policy=' + policyNumber + ' daysAhead=' + daysAhead + ' lastSent=' + lastSentStr;
         Logger.log('[sendDailyReminders] ' + msg);
         runLog.push(msg);
         continue;
@@ -1836,20 +1836,20 @@ function sendDailyReminders(){
           sentCount++;
           bumpDailyStat('STAT_SENT');
           sheet.getRange(i + 1, trackingCol + 1).setValue(todayStr);
-          const msg = 'SENT (' + trackingColName + ') â policy=' + policyNumber + ' daysAhead=' + daysAhead;
+          const msg = 'SENT (' + trackingColName + ') \u2014 policy=' + policyNumber + ' daysAhead=' + daysAhead;
           Logger.log('[sendDailyReminders] ' + msg);
           runLog.push(msg);
           if (daysAhead === 0){
             advanceDueDate(sheet, i + 1, col, dueDate, row[col('Premium Mode')]);
           }
         } else {
-          const msg = 'NOT SENT (sendReminderEmail returned false, no email on file?) â policy=' + policyNumber + ' daysAhead=' + daysAhead;
+          const msg = 'NOT SENT (sendReminderEmail returned false, no email on file?) \u2014 policy=' + policyNumber + ' daysAhead=' + daysAhead;
           Logger.log('[sendDailyReminders] ' + msg);
           runLog.push(msg);
         }
       }catch(err){
         failedCount++;
-        const msg = 'ERROR â policy=' + policyNumber + ' daysAhead=' + daysAhead + ' error=' + (err && err.message ? err.message : String(err));
+        const msg = 'ERROR \u2014 policy=' + policyNumber + ' daysAhead=' + daysAhead + ' error=' + (err && err.message ? err.message : String(err));
         Logger.log('[sendDailyReminders] ' + msg);
         runLog.push(msg);
         bumpDailyStat('STAT_FAILED');
@@ -1857,12 +1857,12 @@ function sendDailyReminders(){
       saveReminderRunLog(runLog);
     }
 
-    const endMsg = 'END â matched=' + matchedCount + ' sent=' + sentCount + ' failed=' + failedCount + ' skippedAlreadySent=' + skippedAlreadySent;
+    const endMsg = 'END \u2014 matched=' + matchedCount + ' sent=' + sentCount + ' failed=' + failedCount + ' skippedAlreadySent=' + skippedAlreadySent;
     Logger.log('[sendDailyReminders] ' + endMsg);
     runLog.push(endMsg);
 
   }catch(err){
-    const msg = 'FATAL ERROR â run did not complete: ' + (err && err.message ? err.message : String(err));
+    const msg = 'FATAL ERROR \u2014 run did not complete: ' + (err && err.message ? err.message : String(err));
     Logger.log('[sendDailyReminders] ' + msg);
     runLog.push(msg);
   }finally{
@@ -2139,7 +2139,7 @@ function sendDailyBirthdayGreetings(){
     const todayParts = getLocalDateParts(today, tz);
     const currentYearStr = String(todayParts.year);
 
-    const startMsg = 'START â today=' + Utilities.formatDate(today, tz, 'yyyy-MM-dd') + ' totalRows=' + (data.length - 1);
+    const startMsg = 'START \u2014 today=' + Utilities.formatDate(today, tz, 'yyyy-MM-dd') + ' totalRows=' + (data.length - 1);
     Logger.log('[sendDailyBirthdayGreetings] ' + startMsg);
     runLog.push(startMsg);
     saveBirthdayRunLog(runLog);
@@ -2164,30 +2164,30 @@ function sendDailyBirthdayGreetings(){
           sentCount++;
           bumpDailyStat('BDAY_STAT_SENT');
           sheet.getRange(i + 1, col('Last Greeting Sent (Year)') + 1).setValue(currentYearStr);
-          const msg = 'SENT â name=' + fullName;
+          const msg = 'SENT \u2014 name=' + fullName;
           Logger.log('[sendDailyBirthdayGreetings] ' + msg);
           runLog.push(msg);
         } else {
-          const msg = 'NOT SENT (no email on file?) â name=' + fullName;
+          const msg = 'NOT SENT (no email on file?) \u2014 name=' + fullName;
           Logger.log('[sendDailyBirthdayGreetings] ' + msg);
           runLog.push(msg);
         }
       }catch(err){
         failedCount++;
         bumpDailyStat('BDAY_STAT_FAILED');
-        const msg = 'ERROR â name=' + fullName + ' error=' + (err && err.message ? err.message : String(err));
+        const msg = 'ERROR \u2014 name=' + fullName + ' error=' + (err && err.message ? err.message : String(err));
         Logger.log('[sendDailyBirthdayGreetings] ' + msg);
         runLog.push(msg);
       }
       saveBirthdayRunLog(runLog);
     }
 
-    const endMsg = 'END â matched=' + matchedCount + ' sent=' + sentCount + ' failed=' + failedCount;
+    const endMsg = 'END \u2014 matched=' + matchedCount + ' sent=' + sentCount + ' failed=' + failedCount;
     Logger.log('[sendDailyBirthdayGreetings] ' + endMsg);
     runLog.push(endMsg);
 
   }catch(err){
-    const msg = 'FATAL ERROR â run did not complete: ' + (err && err.message ? err.message : String(err));
+    const msg = 'FATAL ERROR \u2014 run did not complete: ' + (err && err.message ? err.message : String(err));
     Logger.log('[sendDailyBirthdayGreetings] ' + msg);
     runLog.push(msg);
   }finally{
@@ -2245,16 +2245,16 @@ function sendBirthdayEmail(row, col){
    ============================================================ */
 
 // Excludes a policy from BOTH Premium Due reminders and Anniversary
-// greetings â reserved for statuses meaning the policy is truly
+// greetings \u2014 reserved for statuses meaning the policy is truly
 // closed or the client is unreachable: Lapsed, Surrendered, and Dead/
 // Deceased. Matched as substrings, so "Surrendered - Cash Value",
 // "Death Claim 2025", etc. all still match regardless of exact
 // phrasing. Note 'death' and 'dead' are both listed explicitly on
-// purpose â "death" does NOT contain "dead" as a substring (the 4th
+// purpose \u2014 "death" does NOT contain "dead" as a substring (the 4th
 // letter differs, t vs d), so checking only 'dead' would silently
 // miss a status that literally reads "Death".
 //
-// Paid Up and Matured are deliberately NOT included here â see
+// Paid Up and Matured are deliberately NOT included here \u2014 see
 // isPremiumNotDueStatus below. Both mean no premium payment is owed
 // again, but the policy itself is still valid, so the client's policy
 // anniversary is still genuinely worth celebrating; only the "your
@@ -2268,7 +2268,7 @@ function isLapsedStatus(policyStatus){
 }
 
 // Paid Up / Matured: no premium is ever due again, but the policy is
-// still active â checked only for Premium Due reminders (both the
+// still active \u2014 checked only for Premium Due reminders (both the
 // dashboard preview and the actual sender), never for Anniversary
 // greetings, unlike isLapsedStatus above which correctly excludes
 // from both.
@@ -2279,13 +2279,13 @@ function isPremiumNotDueStatus(policyStatus){
 }
 
 // Single Pay is a Premium Mode value (same column as Monthly/
-// Quarterly/Yearly), not a Policy Status â a Single Pay policy is
+// Quarterly/Yearly), not a Policy Status \u2014 a Single Pay policy is
 // still fully active, just paid in full upfront, so it's excluded
 // from Premium Due reminders only, never from Anniversary greetings
 // (that policy's anniversary is still worth celebrating). Real
 // reason this matters: advanceDueDate() elsewhere in this file has no
-// case for "Single Pay" â it only advances Monthly/Quarterly/Half-
-// Yearly/Yearly â so a Single Pay row's Due Date never moves forward on its
+// case for "Single Pay" \u2014 it only advances Monthly/Quarterly/Half-
+// Yearly/Yearly \u2014 so a Single Pay row's Due Date never moves forward on its
 // own, but it can still land on "due today" once and trigger a
 // reminder for a payment that was never actually owed again.
 function isSinglePayMode(premiumMode){
@@ -2403,7 +2403,7 @@ function sendDailyAnniversaryGreetings(){
     const currentYear = todayParts.year;
     const currentYearStr = String(currentYear);
 
-    const startMsg = 'START â today=' + Utilities.formatDate(today, tz, 'yyyy-MM-dd') + ' totalRows=' + (data.length - 1);
+    const startMsg = 'START \u2014 today=' + Utilities.formatDate(today, tz, 'yyyy-MM-dd') + ' totalRows=' + (data.length - 1);
     Logger.log('[sendDailyAnniversaryGreetings] ' + startMsg);
     runLog.push(startMsg);
     saveAnniversaryRunLog(runLog);
@@ -2431,30 +2431,30 @@ function sendDailyAnniversaryGreetings(){
           sentCount++;
           bumpDailyStat('ANNIV_STAT_SENT');
           sheet.getRange(i + 1, col('Last Anniversary Sent (Year)') + 1).setValue(currentYearStr);
-          const msg = 'SENT â policy=' + policyNumber + ' years=' + yearsCount;
+          const msg = 'SENT \u2014 policy=' + policyNumber + ' years=' + yearsCount;
           Logger.log('[sendDailyAnniversaryGreetings] ' + msg);
           runLog.push(msg);
         } else {
-          const msg = 'NOT SENT (no email on file?) â policy=' + policyNumber;
+          const msg = 'NOT SENT (no email on file?) \u2014 policy=' + policyNumber;
           Logger.log('[sendDailyAnniversaryGreetings] ' + msg);
           runLog.push(msg);
         }
       }catch(err){
         failedCount++;
         bumpDailyStat('ANNIV_STAT_FAILED');
-        const msg = 'ERROR â policy=' + policyNumber + ' error=' + (err && err.message ? err.message : String(err));
+        const msg = 'ERROR \u2014 policy=' + policyNumber + ' error=' + (err && err.message ? err.message : String(err));
         Logger.log('[sendDailyAnniversaryGreetings] ' + msg);
         runLog.push(msg);
       }
       saveAnniversaryRunLog(runLog);
     }
 
-    const endMsg = 'END â matched=' + matchedCount + ' sent=' + sentCount + ' failed=' + failedCount;
+    const endMsg = 'END \u2014 matched=' + matchedCount + ' sent=' + sentCount + ' failed=' + failedCount;
     Logger.log('[sendDailyAnniversaryGreetings] ' + endMsg);
     runLog.push(endMsg);
 
   }catch(err){
-    const msg = 'FATAL ERROR â run did not complete: ' + (err && err.message ? err.message : String(err));
+    const msg = 'FATAL ERROR \u2014 run did not complete: ' + (err && err.message ? err.message : String(err));
     Logger.log('[sendDailyAnniversaryGreetings] ' + msg);
     runLog.push(msg);
   }finally{
@@ -2553,7 +2553,7 @@ function previewAnniversaryEmail(){
   const config = getBrandConfig();
   assertConfiguredForAnniversary(config);
   const htmlBody = buildAnniversaryEmailHtml('Dela Cruz, Juan Miguel', 5, config);
-  GmailApp.sendEmail(myEmail, 'PREVIEW â HAPPY POLICY ANNIVERSARY', '', {
+  GmailApp.sendEmail(myEmail, 'PREVIEW \u2013 HAPPY POLICY ANNIVERSARY', '', {
     htmlBody: htmlBody,
     name: config.senderName,
     inlineImages: getEmailImages(config)
@@ -2566,7 +2566,7 @@ function sendAnniversaryTestEmailToSelf(){
   const recipient = config.contactEmail;
   if (!recipient) throw new Error('Please set a Contact Email in Your Branding first, then try the test email again.');
   const htmlBody = buildAnniversaryEmailHtml('Dela Cruz, Juan Miguel', 5, config);
-  sendWithOptionalFromAlias(recipient, 'TEST â HAPPY POLICY ANNIVERSARY', {
+  sendWithOptionalFromAlias(recipient, 'TEST \u2013 HAPPY POLICY ANNIVERSARY', {
     htmlBody: htmlBody,
     name: config.senderName,
     inlineImages: getEmailImages(config)
@@ -2644,7 +2644,7 @@ function sendBroadcastEmailBatch(rows, subject, htmlBody, attachments, useTempla
   if (useTemplate && (!config.headerImageFileId || !config.footerImageFileId)){
     throw new Error(
       'You turned on "Use header & footer template" but haven\u2019t saved both a header and footer photo yet. ' +
-      'Go to Settings â Branding Studio to add them, or turn the template toggle off to send without it.'
+      'Go to Settings \u2192 Branding Studio to add them, or turn the template toggle off to send without it.'
     );
   }
 
@@ -2683,7 +2683,7 @@ function sendBroadcastEmailBatch(rows, subject, htmlBody, attachments, useTempla
   if (useTemplate && (templateMB * MIME_ENCODING_OVERHEAD) > 1){
     throw new Error(
       'Your saved header/footer photos are too large (~' + (templateMB * MIME_ENCODING_OVERHEAD).toFixed(2) + 'MB combined once encoded for sending) to embed in every email of this broadcast. ' +
-      'Go to Settings â Branding Studio and re-upload your header and footer photos â they\u2019ll now be compressed automatically to a safe size. ' +
+      'Go to Settings \u2192 Branding Studio and re-upload your header and footer photos \u2014 they\u2019ll now be compressed automatically to a safe size. ' +
       'Or turn off "Use header & footer template" for this broadcast and send without it.'
     );
   }
@@ -2716,7 +2716,7 @@ function sendBroadcastEmailBatch(rows, subject, htmlBody, attachments, useTempla
     if (quotaExhausted){
       failed++;
       failedEmails.push(r.email);
-      failureReasons.push({ email: r.email, reason: 'Not attempted â daily sending quota was already exhausted earlier in this send.' });
+      failureReasons.push({ email: r.email, reason: 'Not attempted \u2014 daily sending quota was already exhausted earlier in this send.' });
       return;
     }
     try{
@@ -2747,7 +2747,7 @@ function sendBroadcastEmailBatch(rows, subject, htmlBody, attachments, useTempla
         ? ' [diagnostic: htmlBody=' + (processedHtmlBodyBytes/1024).toFixed(0) + 'KB, bodyImages=' + (bodyImageBytesTotal/1024/1024).toFixed(2) + 'MB, template=' + templateMB.toFixed(2) + 'MB, attachments=' + (attachmentBytesTotal/1024/1024).toFixed(2) + 'MB, precheck total=' + totalMB.toFixed(2) + 'MB]'
         : '';
       failureReasons.push({ email: r.email, reason: translatedReason + diagnosticSuffix });
-      if (/quota|invoked too many times|masyadong madaming beses.*araw|èª¿ç¨æ¬¡æ¸éå¤|è°ç¨æ¬¡æ°è¿å¤/i.test(err.message || '')){
+      if (/quota|invoked too many times|masyadong madaming beses.*araw|\u8abf\u7528\u6b21\u6578\u904e\u591a|\u8c03\u7528\u6b21\u6570\u8fc7\u591a/i.test(err.message || '')){
         quotaExhausted = true;
       }
     }
@@ -2762,7 +2762,7 @@ function sendBroadcastEmailBatch(rows, subject, htmlBody, attachments, useTempla
 }
 
 /* ============================================================
-   BROADCAST LOG â "already sent this subject" exclusion
+   BROADCAST LOG \u2014 "already sent this subject" exclusion
    ============================================================ */
 const BROADCAST_LOG_TAB_NAME = 'Broadcast Log';
 const BROADCAST_LOG_HEADERS = ['Timestamp', 'Subject', 'Email'];
@@ -2927,7 +2927,7 @@ function runScheduledBroadcastTrigger(e){
 
   if (!isAdvisorActive()){
     sheet.getRange(rowNum, col('Status') + 1).setValue('skipped');
-    sheet.getRange(rowNum, col('Error') + 1).setValue('Advisor inactive (no recent upload) â broadcast skipped');
+    sheet.getRange(rowNum, col('Error') + 1).setValue('Advisor inactive (no recent upload) \u2014 broadcast skipped');
     return;
   }
 
@@ -3176,7 +3176,7 @@ function deleteCompletedBroadcast(scheduleId){
     if (String(data[i][col('Schedule ID')]) === String(scheduleId)){
       const status = data[i][col('Status')];
       if (status !== 'sent' && status !== 'failed'){
-        return { success: false, error: 'Only completed (sent or failed) broadcasts can be removed this way â cancel it instead if it\u2019s still scheduled or sending.' };
+        return { success: false, error: 'Only completed (sent or failed) broadcasts can be removed this way \u2014 cancel it instead if it\u2019s still scheduled or sending.' };
       }
       sheet.deleteRow(i + 1);
       return { success: true };
@@ -3212,7 +3212,7 @@ function annotateResendOnSchedule(scheduleId, resendSentCount, resendFailedCount
    ------------------------------------------------------------
    Never gets its own per-campaign trigger (see the 20-trigger note
    on RECURRING_SHEET_NAME above and ensureRecurringBroadcastHourly-
-   TriggerExists) â the single shared hourly trigger below checks
+   TriggerExists) \u2014 the single shared hourly trigger below checks
    every Active row and sends whichever ones are due.
    ============================================================ */
 
@@ -3226,7 +3226,7 @@ function setupRecurringSheet(){
     sheet.appendRow(RECURRING_HEADERS);
     sheet.setFrozenRows(1);
   } else {
-    // Same forward-compatible pattern as setupScheduleSheet â append
+    // Same forward-compatible pattern as setupScheduleSheet \u2014 append
     // any headers missing on an existing sheet rather than inserting
     // mid-row, so nothing already stored shifts column.
     const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
@@ -3240,13 +3240,13 @@ function setupRecurringSheet(){
 }
 
 // Computes the next send moment strictly after `fromDate`, anchored to
-// `anchorDate` â walking forward in whole frequency units from the
+// `anchorDate` \u2014 walking forward in whole frequency units from the
 // original anchor rather than adding an interval to "whenever it last
 // sent." Confirmed no-drift design: anchor = Jan 15, quarterly \u2192
 // Jan 15, Apr 15, Jul 15, Oct 15, Jan 15... forever, with zero creep.
 // Month-length edge case: if the anchor day doesn't exist in the
 // target month (e.g. anchored on the 31st, target month has 30 or
-// fewer days), falls back to the last day of that month â standard
+// fewer days), falls back to the last day of that month \u2014 standard
 // subscription-billing behavior.
 function computeNextSendDate_(anchorDate, frequency, fromDate){
   const anchorDay = anchorDate.getDate();
@@ -3281,13 +3281,13 @@ function computeNextSendDate_(anchorDate, frequency, fromDate){
 
   // Jump straight to an approximate month-block count via calendar math
   // (not a fixed-step walk), then correct by at most a couple of steps
-  // either direction. This stays correct â and fast â even for an
+  // either direction. This stays correct \u2014 and fast \u2014 even for an
   // anchor that's years stale (e.g. an account reactivated after a long
   // inactivity lock), instead of assuming a capped number of steps.
   const monthsDiff = (fromDate.getFullYear() - anchorDate.getFullYear()) * 12 + (fromDate.getMonth() - anchorDate.getMonth());
   let k = Math.max(0, Math.floor(monthsDiff / stepSize));
   let candidate = stepMonths(stepSize * k);
-  let guard = 0; // hard safety stop â real-world correction is always 0-2 iterations
+  let guard = 0; // hard safety stop \u2014 real-world correction is always 0-2 iterations
   while (candidate.getTime() <= fromDate.getTime() && guard < 10){
     k++;
     candidate = stepMonths(stepSize * k);
@@ -3355,7 +3355,7 @@ function getRecurringBroadcasts(){
       lastError: row[col('Last Error')] || '',
       // Field names (sentCount/failedCount) match what the frontend's
       // refreshRecurringBroadcastsList already expects, even though
-      // sendBroadcastEmailBatch itself returns sent/failed â mapped
+      // sendBroadcastEmailBatch itself returns sent/failed \u2014 mapped
       // once here rather than renaming on every write below.
       history: history.slice().reverse().map(h => ({ sentAt: h.sentAt, sentCount: h.sent, failedCount: h.failed }))
     });
@@ -3376,7 +3376,7 @@ function setRecurringBroadcastStatus(recurringId, newStatus){
       sheet.getRange(rowNum, col('Status') + 1).setValue(newStatus);
       // Resuming recalculates Next Send Date forward from the anchor
       // (not from whenever it was paused), so a long pause doesn't
-      // cause a burst of "catch-up" sends â it just resumes cleanly on
+      // cause a burst of "catch-up" sends \u2014 it just resumes cleanly on
       // the next natural anchor-aligned slot.
       if (newStatus === 'active'){
         const anchorDate = new Date(data[i][col('Anchor Date')]);
@@ -3406,10 +3406,10 @@ function deleteRecurringBroadcast(recurringId){
 }
 
 // Fires the campaign's exact saved message once, right now, to the
-// advisor's own Contact Email â same "test to self" convention as
+// advisor's own Contact Email \u2014 same "test to self" convention as
 // sendDuesTestEmailToSelf/sendBirthdayTestEmailToSelf/sendAnniversary-
 // TestEmailToSelf. Never touches Next Send Date, Last Sent Date, or
-// History â this is a preview send, completely outside the recurring
+// History \u2014 this is a preview send, completely outside the recurring
 // schedule, so it can't push a real send early or throw off the
 // anchor-based date math.
 function testSendRecurringBroadcast(recurringId){
@@ -3443,22 +3443,22 @@ function testSendRecurringBroadcast(recurringId){
   return { success: false, error: 'Recurring campaign not found.' };
 }
 
-// The single shared hourly handler â the only new standing trigger
+// The single shared hourly handler \u2014 the only new standing trigger
 // this feature ever needs. Reads every Active row, sends the ones due
 // this hour via the same sendBroadcastEmailBatch used by manual and
 // one-time scheduled broadcasts, advances Next Send Date from the
 // anchor, and records Last Sent Date so an overlapping run can't
-// double-send the same slot. Skips entirely on an inactive account â
+// double-send the same slot. Skips entirely on an inactive account \u2014
 // same isAdvisorActive() gate runScheduledBroadcastTrigger already
-// uses â so nothing sends on a stale/locked-out account.
+// uses \u2014 so nothing sends on a stale/locked-out account.
 //
 // Two Apps Script limitations this specifically guards against:
 //  1. Time-based triggers aren't minute-precise (Google's own docs:
-//     up to ~15 min, sometimes up to an hour, of drift) â handled by
+//     up to ~15 min, sometimes up to an hour, of drift) \u2014 handled by
 //     treating "Next Send Date" as a due-or-not check (<=  now), not
 //     an exact-moment match, so a late tick still fires correctly.
 //  2. A single execution is capped at 6 minutes (consumer) / 30
-//     minutes (Workspace) â RECURRING_CHECK_MAX_RUNTIME_MS stops this
+//     minutes (Workspace) \u2014 RECURRING_CHECK_MAX_RUNTIME_MS stops this
 //     run before that ceiling and leaves anything left over for the
 //     very next hourly tick, instead of risking an abrupt mid-batch
 //     timeout.
@@ -3473,7 +3473,7 @@ function runRecurringBroadcastsCheck(){
   const now = new Date();
 
   for (let i = 1; i < data.length; i++){
-    if (Date.now() - startTime > RECURRING_CHECK_MAX_RUNTIME_MS) break; // remaining due rows retry next hour â see note above
+    if (Date.now() - startTime > RECURRING_CHECK_MAX_RUNTIME_MS) break; // remaining due rows retry next hour \u2014 see note above
 
     const row = data[i];
     if (!row[col('Recurring ID')]) continue;
@@ -3483,7 +3483,7 @@ function runRecurringBroadcastsCheck(){
     if (!nextSendDate || isNaN(nextSendDate.getTime()) || nextSendDate.getTime() > now.getTime()) continue;
 
     const lastSent = row[col('Last Sent Date')] ? new Date(row[col('Last Sent Date')]) : null;
-    if (lastSent && !isNaN(lastSent.getTime()) && lastSent.getTime() >= nextSendDate.getTime()) continue; // already sent this slot â guards against an overlapping run
+    if (lastSent && !isNaN(lastSent.getTime()) && lastSent.getTime() >= nextSendDate.getTime()) continue; // already sent this slot \u2014 guards against an overlapping run
 
     const rowNum = i + 1;
     try{
@@ -3510,7 +3510,7 @@ function runRecurringBroadcastsCheck(){
       sheet.getRange(rowNum, col('HistoryJSON') + 1).setValue(JSON.stringify(history));
 
       // Send itself succeeded, but individual recipients can still
-      // fail (bad address, quota hit mid-send, etc.) â surface that in
+      // fail (bad address, quota hit mid-send, etc.) \u2014 surface that in
       // plain English in the same place a hard failure would show, so
       // "0 failed" vs "send worked but 4 recipients bounced" is never
       // silently indistinguishable in the UI.
@@ -3523,7 +3523,7 @@ function runRecurringBroadcastsCheck(){
       }
     }catch(err){
       // A thrown error here means the send never happened at all for
-      // this slot (e.g. branding not configured, message too large) â
+      // this slot (e.g. branding not configured, message too large) \u2014
       // NOT advancing Next Send Date is deliberate: it keeps retrying
       // every hour, and the exact English error is written to the
       // sheet (and surfaced in the app) so the advisor can fix the
@@ -3622,75 +3622,75 @@ function deleteDraft(draftId){
 }
 
 // GmailApp.sendEmail() (and other Google services) return error messages
-// in whatever language the deploying Google account's locale is set to â
+// in whatever language the deploying Google account's locale is set to \u2014
 // not necessarily English, e.g. Tagalog: "Nalagpasan ang Limitasyon: Laki
 // ng Body ng E-mail". Since every message shown to the advisor must be
 // English, this recognizes the known Gmail error patterns we've actually
 // seen and maps them to a clean English equivalent. Anything unrecognized
-// falls through unchanged rather than being silently hidden â better to
+// falls through unchanged rather than being silently hidden \u2014 better to
 // show an unfamiliar-but-honest message than to guess wrong.
 function toEnglishErrorMessage(rawMessage){
   const msg = String(rawMessage || '');
   const patterns = [
-    // ââ Email size ââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Email size \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /Limitasyon.*Laki ng Body|Body.*[Ll]imit exceeded|Nalagpasan.*[Ll]imitasyon|message too large|attachment.*too large|sumasobra.*laki/i,
-      english: 'Email is too large to send â remove an inline image or attachment and try again.' },
+      english: 'Email is too large to send \u2014 remove an inline image or attachment and try again.' },
 
-    // ââ Invalid email address âââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Invalid email address \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /Invalid email|[Mm]ali ang email|hindi wasto ang email|invalid.*recipient|di.*wastong.*email/i,
       english: 'Invalid email address.' },
 
-    // ââ Daily quota / sending limit âââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Daily quota / sending limit \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     // Covers English, Tagalog, Traditional Chinese, and Simplified Chinese
-    // phrasings Google has been observed to return for this same error â
+    // phrasings Google has been observed to return for this same error \u2014
     // plus Japanese now, added after a real broadcast came back with
-    // "1æ¥ã«ãµã¼ãã¹ emailãå®è¡ããåæ°ãå¤ããã¾ã. " (\"You have executed the
+    // "1\u65e5\u306b\u30b5\u30fc\u30d3\u30b9 email\u3092\u5b9f\u884c\u3057\u305f\u56de\u6570\u304c\u591a\u3059\u304e\u307e\u3059. " (\"You have executed the
     // email service too many times in one day\"), which fell through
     // untranslated since no Japanese pattern existed yet.
-    { match: /quota|limitasyon.*araw|daily.*limit|invoked too many times|masyadong madaming beses.*araw|naabot.*limitasyon|Service.*invoked.*many|èª¿ç¨æ¬¡æ¸éå¤|è°ç¨æ¬¡æ°è¿å¤|å®æ¥.*éå¤|åæ¥.*è¿å¤|1æ¥ã«ãµã¼ãã¹.*å®è¡ããåæ°ãå¤ããã¾ã|å®è¡åæ°.*ä¸é|1æ¥ã®.*ä¸é.*è¶ã/i,
-      english: 'Daily sending limit reached for this Google account (personal Gmail accounts get 100 emails/day; Google Workspace accounts get up to 1,500/day) â try again after the quota resets, or send the rest tomorrow.' },
+    { match: /quota|limitasyon.*araw|daily.*limit|invoked too many times|masyadong madaming beses.*araw|naabot.*limitasyon|Service.*invoked.*many|\u8abf\u7528\u6b21\u6578\u904e\u591a|\u8c03\u7528\u6b21\u6570\u8fc7\u591a|\u55ae\u65e5.*\u904e\u591a|\u5355\u65e5.*\u8fc7\u591a|1\u65e5\u306b\u30b5\u30fc\u30d3\u30b9.*\u5b9f\u884c\u3057\u305f\u56de\u6570\u304c\u591a\u3059\u304e\u307e\u3059|\u5b9f\u884c\u56de\u6570.*\u4e0a\u9650|1\u65e5\u306e.*\u4e0a\u9650.*\u8d85\u3048/i,
+      english: 'Daily sending limit reached for this Google account (personal Gmail accounts get 100 emails/day; Google Workspace accounts get up to 1,500/day) \u2014 try again after the quota resets, or send the rest tomorrow.' },
 
-    // ââ Rate limiting âââââââââââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Rate limiting \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /rate limit|masyadong marami|too many.*request|too fast|mabilis.*nang/i,
-      english: 'Sending too fast â please wait a moment and try again.' },
+      english: 'Sending too fast \u2014 please wait a moment and try again.' },
 
-    // ââ Recipient address âââââââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Recipient address \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /Recipient address required|kinakailangan ang address|walang.*tatanggap|tatanggap.*wala/i,
       english: 'Recipient address is missing or invalid.' },
 
-    // ââ Permission / authorization ââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Permission / authorization \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /permiso|pahintulot|walang.*pahintulot|You do not have permission|hindi.*pinahintulutan|access.*denied|hindi.*ma-access/i,
-      english: 'Permission denied â make sure the script is authorized and deployed with Execute as: Me.' },
+      english: 'Permission denied \u2014 make sure the script is authorized and deployed with Execute as: Me.' },
 
-    // ââ Spreadsheet not found âââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Spreadsheet not found \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /Spreadsheet.*not found|hindi.*mahanap.*spreadsheet|walang.*spreadsheet|sheet.*not found|hindi.*sheet/i,
-      english: 'Spreadsheet not found â check that the Sheet ID is correct and the script has access to it.' },
+      english: 'Spreadsheet not found \u2014 check that the Sheet ID is correct and the script has access to it.' },
 
-    // ââ Script not authorized âââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Script not authorized \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /Script.*not authorized|hindi.*awtorisado|awtorisasyon.*kailangan|Authorization.*required|kailangang.*payagan/i,
-      english: 'Script not authorized â open the Apps Script editor and run any function once to complete authorization.' },
+      english: 'Script not authorized \u2014 open the Apps Script editor and run any function once to complete authorization.' },
 
-    // ââ Drive storage full ââââââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Drive storage full \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /Drive.*storage|storage.*full|puno.*na.*storage|Drive.*puno/i,
-      english: 'Google Drive storage is full â free up space in Google Drive and try again.' },
+      english: 'Google Drive storage is full \u2014 free up space in Google Drive and try again.' },
 
-    // ââ GmailApp disabled / not enabled ââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 GmailApp disabled / not enabled \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /GmailApp.*disabled|hindi.*pinagana.*Gmail|Gmail.*not enabled/i,
-      english: 'Gmail service is not enabled for this script â add it under Services in the Apps Script editor.' },
+      english: 'Gmail service is not enabled for this script \u2014 add it under Services in the Apps Script editor.' },
 
-    // ââ Execution time limit ââââââââââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Execution time limit \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /time.*limit|execution.*exceeded|naabot.*oras|lumampas.*oras|napatagal/i,
-      english: 'Script execution timed out â the batch size may be too large. Try again; it will pick up from where it stopped.' },
+      english: 'Script execution timed out \u2014 the batch size may be too large. Try again; it will pick up from where it stopped.' },
 
-    // ââ Network / connection errors âââââââââââââââââââââââââââââââââââââ
+    // \u2500\u2500 Network / connection errors \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /network.*error|koneksyon.*error|walang.*koneksyon|connection.*failed|hindi.*kumokonekta/i,
-      english: 'Network connection error â check your internet connection and try again.' },
+      english: 'Network connection error \u2014 check your internet connection and try again.' },
 
-    // ââ Blocked recipient (corporate mail gateway) ââââââââââââââââââââââ
+    // \u2500\u2500 Blocked recipient (corporate mail gateway) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /blocked|na-block|message.*rejected|tinanggihan.*mensahe|550|554/i,
-      english: 'Message blocked â the recipient\'s email server rejected it. This is usually a corporate mail filter. Nothing you can do on your end.' },
+      english: 'Message blocked \u2014 the recipient\'s email server rejected it. This is usually a corporate mail filter. Nothing you can do on your end.' },
 
-    // ââ Catch-all: any remaining Tagalog text âââââââââââââââââââââââââââ
+    // \u2500\u2500 Catch-all: any remaining Tagalog text \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
     { match: /\b(ang|ng|na|sa|ay|hindi|wala|para|nang|ito|kami|mo|niya|sila|kayo|ako|mga|kung|pero|at|o|may|magpadala|tatanggap|mensahe|error|problema)\b/i,
       english: 'An error occurred while processing your request. Please try again. If the problem persists, check your Apps Script deployment settings.' },
   ];
@@ -3815,7 +3815,7 @@ function previewBirthdayEmail(){
   const config = getBrandConfig();
   assertConfiguredForBirthday(config);
   const htmlBody = buildBirthdayEmailHtml('Juan Miguel Dela Cruz', config);
-  GmailApp.sendEmail(myEmail, 'PREVIEW â HAPPY BIRTHDAY GREETING', '', {
+  GmailApp.sendEmail(myEmail, 'PREVIEW \u2013 HAPPY BIRTHDAY GREETING', '', {
     htmlBody: htmlBody,
     name: config.senderName,
     inlineImages: getEmailImages(config)
@@ -3828,7 +3828,7 @@ function sendBirthdayTestEmailToSelf(){
   const recipient = config.contactEmail;
   if (!recipient) throw new Error('Please set a Contact Email in Your Branding first, then try the test email again.');
   const htmlBody = buildBirthdayEmailHtml('Juan Miguel Dela Cruz', config);
-  sendWithOptionalFromAlias(recipient, 'TEST â HAPPY BIRTHDAY GREETING', {
+  sendWithOptionalFromAlias(recipient, 'TEST \u2013 HAPPY BIRTHDAY GREETING', {
     htmlBody: htmlBody,
     name: config.senderName,
     inlineImages: getEmailImages(config)
@@ -3840,12 +3840,12 @@ function checkEmailQuota() {
 
   Logger.log("Remaining recipient quota today: " + remaining);
 }
-// TEMPORARY DIAGNOSTIC â paste this into Code.gs, run it directly from
+// TEMPORARY DIAGNOSTIC \u2014 paste this into Code.gs, run it directly from
 // the Apps Script editor (select this function in the dropdown, click
 // Run), then check View -> Logs (or the Execution log) for the output.
-// Shows exactly what sendDailyReminders() sees for a specific policy â
+// Shows exactly what sendDailyReminders() sees for a specific policy \u2014
 // the raw Due Date cell, its computed date string, today's advance
-// target string, and whether they actually match â so we can see the
+// target string, and whether they actually match \u2014 so we can see the
 // real values instead of guessing. Safe to delete after we're done.
 function diagnoseAdvanceDayMatch(){
   const policyNumbersToCheck = ['0817593993', '0850328560']; // Lobo, Villena
@@ -3900,7 +3900,7 @@ function diagnoseAdvanceDayMatch(){
   }
 
   if (!foundAny){
-    Logger.log('NONE of the specified policy numbers were found in the sheet at all â check for typos or extra whitespace in the Policy Number column.');
+    Logger.log('NONE of the specified policy numbers were found in the sheet at all \u2014 check for typos or extra whitespace in the Policy Number column.');
   }
   Logger.log('=== END DIAGNOSTIC ===');
 }
@@ -3908,7 +3908,7 @@ function diagnoseAdvanceDayMatch(){
 /* ============================================================
    COMPREHENSIVE ADVANCE REMINDER DIAGNOSTIC SUITE
    ------------------------------------------------------------
-   Four new, purely diagnostic/test functions â none of these send
+   Four new, purely diagnostic/test functions \u2014 none of these send
    real reminder emails or modify Advance Reminder Sent / Last Reminder
    Sent / Due Date. Built to make it possible to conclusively answer
    "why didn't this policy get its advance reminder" without guessing,
@@ -3919,7 +3919,7 @@ function diagnoseAdvanceDayMatch(){
 // Run directly from the editor. Analyzes every row in the Dues
 // Tracker against the current Advance Days setting and prints a full
 // eligibility breakdown for every policy matching today's advance
-// target date â no emails sent, nothing written to the sheet.
+// target date \u2014 no emails sent, nothing written to the sheet.
 function diagnoseAdvanceReminders(){
   const tz = Session.getScriptTimeZone();
   const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
@@ -3967,7 +3967,7 @@ function diagnoseAdvanceReminders(){
 
   const sheet = getSpreadsheet().getSheetByName(SHEET_NAME);
   if (!sheet){
-    Logger.log('SHEET NOT FOUND â cannot continue diagnostic.');
+    Logger.log('SHEET NOT FOUND \u2014 cannot continue diagnostic.');
     return;
   }
   const data = sheet.getDataRange().getValues();
@@ -4067,7 +4067,7 @@ function diagnoseAdvanceReminders(){
   Logger.log('========================================');
 }
 
-// Diagnostic-only check for ONE specific policy â does NOT send any
+// Diagnostic-only check for ONE specific policy \u2014 does NOT send any
 // email and does NOT touch Due Date, Advance Reminder Sent, or Last
 // Reminder Sent. Run from the editor after setting policyNumber below,
 // or call it programmatically with a policy number string.
@@ -4117,12 +4117,12 @@ function testAdvanceReminderForPolicy(policyNumber){
     Logger.log('Last Reminder Sent: ' + (lastReminderSentStr || 'BLANK'));
 
     let verdict;
-    if (!isAdvanceMatch && !isDueTodayMatch) verdict = 'NOT ELIGIBLE TODAY â due date matches neither touchpoint';
-    else if (!sendDuesBool) verdict = 'WOULD SKIP â Send Dues? is off';
-    else if (isLapsed) verdict = 'WOULD SKIP â policy is lapsed';
-    else if (!email) verdict = 'WOULD SKIP â no email on file';
-    else if (isAdvanceMatch && advanceReminderSentStr === todayStr) verdict = 'WOULD SKIP â advance reminder already sent today';
-    else if (isDueTodayMatch && lastReminderSentStr === todayStr) verdict = 'WOULD SKIP â due-today reminder already sent today';
+    if (!isAdvanceMatch && !isDueTodayMatch) verdict = 'NOT ELIGIBLE TODAY \u2014 due date matches neither touchpoint';
+    else if (!sendDuesBool) verdict = 'WOULD SKIP \u2014 Send Dues? is off';
+    else if (isLapsed) verdict = 'WOULD SKIP \u2014 policy is lapsed';
+    else if (!email) verdict = 'WOULD SKIP \u2014 no email on file';
+    else if (isAdvanceMatch && advanceReminderSentStr === todayStr) verdict = 'WOULD SKIP \u2014 advance reminder already sent today';
+    else if (isDueTodayMatch && lastReminderSentStr === todayStr) verdict = 'WOULD SKIP \u2014 due-today reminder already sent today';
     else verdict = 'WOULD SEND (daysAhead=' + (isDueTodayMatch ? 0 : advanceDays) + ')';
 
     Logger.log('VERDICT: ' + verdict);
@@ -4132,7 +4132,7 @@ function testAdvanceReminderForPolicy(policyNumber){
 }
 
 // Sends a REAL advance-style email using this policy's actual client
-// name, due date, and daysAhead â but to the advisor's own Contact
+// name, due date, and daysAhead \u2014 but to the advisor's own Contact
 // Email, not the client, and clearly marked as a TEST in the subject.
 // Deliberately does NOT touch Advance Reminder Sent, matching the
 // same "test emails never affect real tracking" rule the existing
@@ -4181,7 +4181,7 @@ function sendAdvanceReminderTestEmail(policyNumber){
   return { success: true, sentTo: recipient, policyNumber: policyNumber, daysAhead: advanceDays };
 }
 
-// High-level troubleshooting summary â no emails sent, nothing written
+// High-level troubleshooting summary \u2014 no emails sent, nothing written
 // to the sheet. Run directly from the editor.
 function runReminderDiagnosticNow(){
   const tz = Session.getScriptTimeZone();
@@ -4251,7 +4251,7 @@ function runReminderDiagnosticNow(){
    buyer opens THIS script's Web App link (signed in with the company
    Google account). The page below shows the live Client Pulse app
    from the JCC website inside it, and passes every request the app
-   makes to doGet / doPost here through google.script.run — no
+   makes to doGet / doPost here through google.script.run \u2014 no
    internet round-trip to the script, so the company access rule is
    satisfied. Nothing else in this file changes: the license check,
    inactivity rules and triggers all run exactly as before.
@@ -4263,7 +4263,7 @@ function cpBridgePage_(e){
   let selfUrl = '';
   try{ selfUrl = ScriptApp.getService().getUrl() || ''; }catch(err){}
   // This script is created from inside the buyer's sheet (Extensions >
-  // Apps Script), so it can connect that sheet itself — no Save & Connect.
+  // Apps Script), so it can connect that sheet itself \u2014 no Save & Connect.
   try{
     const props = PropertiesService.getScriptProperties();
     if (!props.getProperty('SPREADSHEET_ID')){
@@ -4344,7 +4344,7 @@ function cpBridgeParseQuery_(query){
 }
 
 /* ============================================================
-   PHOTO STORAGE — Drive, or the buyer's own Sheet when Drive is off
+   PHOTO STORAGE \u2014 Drive, or the buyer's own Sheet when Drive is off
    ------------------------------------------------------------
    Header, footer and profile photos are normally saved as files in
    the buyer's Google Drive. Some company accounts (e.g. Sun Life)
@@ -4394,7 +4394,7 @@ function cpGetImageBlob_(id){
   const name = id.slice(6);
   const sh = cpImageSheet_();
   const r = cpImageRow_(sh, name);
-  if (!r) throw new Error('Photo "' + name + '" not found — please upload it again.');
+  if (!r) throw new Error('Photo "' + name + '" not found \u2014 please upload it again.');
   const head = sh.getRange(r, 1, 1, 4).getValues()[0];
   const n = Number(head[3]) || 0;
   const base64 = n ? sh.getRange(r, 5, 1, n).getValues()[0].join('') : '';
@@ -4434,7 +4434,7 @@ function cpImageRow_(sh, name){
   return 0;
 }
 
-// True when an address is the Google account this script runs as —
+// True when an address is the Google account this script runs as \u2014
 // used to skip CC-ing the advisor on their own emails (Sun Life
 // accounts send from the same address they'd be CC'd on).
 function cpIsOwnAddress_(addr){
